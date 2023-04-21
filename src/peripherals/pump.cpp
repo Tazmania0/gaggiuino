@@ -4,12 +4,11 @@
 #include <PSM.h>
 #include "utils.h"
 
-PSM pump(zcPin, dimmerPin, PUMP_RANGE, ZC_MODE, 1, 6);
+PSM pump(zcPin, dimmerPin, PUMP_RANGE, ZC_MODE, 1, 5);
 
 float flowPerClickAtZeroBar = 0.27f;
 int maxPumpClicksPerSecond = 50;
 float fpc_multiplier = 1.2f;
-
 //https://www.desmos.com/calculator/axyl70gjae  - blue curve
 constexpr std::array<float, 7> pressureInefficiencyCoefficient {{
   0.045f,
@@ -25,6 +24,7 @@ constexpr std::array<float, 7> pressureInefficiencyCoefficient {{
 // - max pump clicks(dependant on region power grid spec)
 // - pump clicks at 0 pressure in the system
 void pumpInit(const int powerLineFrequency, const float pumpFlowAtZero) {
+  pump.freq = powerLineFrequency;
   maxPumpClicksPerSecond = powerLineFrequency;
   flowPerClickAtZeroBar = pumpFlowAtZero;
   fpc_multiplier = 60.f / (float)maxPumpClicksPerSecond;
@@ -75,6 +75,10 @@ void setPumpFullOn(void) {
 
 void setPumpToRawValue(const uint8_t val) {
   pump.set(val);
+}
+
+void pumpStopAfter(const uint8_t val) {
+  pump.stopAfter(val);
 }
 
 long getAndResetClickCounter(void) {

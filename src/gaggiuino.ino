@@ -8,7 +8,7 @@
 SimpleKalmanFilter smoothPressure(0.6f, 0.6f, 0.1f);
 SimpleKalmanFilter smoothPumpFlow(1.f, 1.f, 0.04f);
 SimpleKalmanFilter smoothScalesFlow(0.5f, 0.5f, 0.01f);
-SimpleKalmanFilter smoothConsideredFlow(1.f, 1.f, 0.1f);
+SimpleKalmanFilter smoothConsideredFlow(0.1f, 0.1f, 0.1f);
 
 //default phases. Updated in updateProfilerPhases.
 Profile profile;
@@ -23,6 +23,8 @@ OPERATION_MODES selectedOperationalMode;
 eepromValues_t runningCfg;
 
 SystemState systemState;
+
+LED tofnled;
 
 void setup(void) {
   LOG_INIT();
@@ -58,8 +60,8 @@ void setup(void) {
   espCommsInit();
 
   // Initialize LED
-  ledInit();
-  ledColor(255, 255, 255); // WHITE
+  tofnled.begin();
+  tofnled.setColor(255, 255, 255); // WHITE
 
   // Initialising the vsaved values or writing defaults if first start
   eepromInit();
@@ -89,9 +91,8 @@ void setup(void) {
   pageValuesRefresh(true);
   LOG_INFO("Setup sequence finished");
 
-  // calibratePump();
-
-  ledColor(255, 87, 95); // 64171
+  // Change LED colour on setup exit.
+  tofnled.setColor(255, 87, 95); // 64171
 
   iwdcInit();
 }
@@ -177,7 +178,9 @@ static long sensorsReadFlow(float elapsedTime) {
   currentState.pumpFlow = getPumpFlow(currentState.pumpClicks, currentState.smoothedPressure);
 
   previousSmoothedPumpFlow = currentState.smoothedPumpFlow;
+  // Some flow smoothing
   currentState.smoothedPumpFlow = smoothPumpFlow.updateEstimate(currentState.pumpFlow);
+  currentState.smoothedWeightFlow = currentState.smoothedPumpFlow; // use predicted flow as hw scales flow
   return pumpClicks;
 }
 
@@ -185,37 +188,32 @@ static void calculateWeightAndFlow(void) {
   long elapsedTime = millis() - flowTimer;
 
   if (brewActive) {
-    if (scalesIsPresent()) {
-      currentState.shotWeight = currentState.weight;
-    }
+    // Marking for tare in case smth has gone wrong and it has exited tare already.
+    if (currentState.weight < -0.3f) tareDone = false;
 
     if (elapsedTime > REFRESH_FLOW_EVERY) {
       flowTimer = millis();
       long pumpClicks = sensorsReadFlow(elapsedTime);
       float consideredFlow = currentState.smoothedPumpFlow * (float)elapsedTime / 1000.f;
+      // Some helper vars
       currentState.isPumpFlowRisingFast = currentState.smoothedPumpFlow > previousSmoothedPumpFlow + 0.1f;
       currentState.isPumpFlowFallingFast = currentState.smoothedPumpFlow < previousSmoothedPumpFlow - 0.1f;
-
-      // bool previousIsOutputFlow = predictiveWeight.isOutputFlow();
-
+      // Update predictive class with our current phase
       CurrentPhase& phase = phaseProfiler.getCurrentPhase();
       predictiveWeight.update(currentState, phase, runningCfg);
 
-      if (scalesIsPresent()) {
-        currentState.weightFlow = fmaxf(0.f, (currentState.shotWeight - previousWeight) * 1000.f / (float)elapsedTime);
-        currentState.smoothedWeightFlow = smoothScalesFlow.updateEstimate(currentState.weightFlow);
-        previousWeight = currentState.shotWeight;
-      } else if (predictiveWeight.isOutputFlow()) {
+      // Start the predictive weight calculations when conditions are true
+      if (predictiveWeight.isOutputFlow() || currentState.weight > 0.4f) {
         float flowPerClick = getPumpFlowPerClick(currentState.smoothedPressure);
         float actualFlow = (consideredFlow > pumpClicks * flowPerClick) ? consideredFlow : pumpClicks * flowPerClick;
         // Probabilistically the flow is lower if the shot is just started winding up and we're flow profiling
-        if (runningCfg.flowProfileState && currentState.isPressureRising
-        && currentState.smoothedPressure < runningCfg.flowProfilePressureTarget * 0.9f) {
-          actualFlow *= 0.6f;
-        }
+        // if (runningCfg.flowProfileState && currentState.isPressureRising) {
+        //   if (currentState.smoothedPressure < runningCfg.flowProfilePressureTarget * 0.9f) {
+        //     actualFlow *= 0.6f;
+        //   }
+        // }
         currentState.consideredFlow = smoothConsideredFlow.updateEstimate(actualFlow);
-        //If the pressure is maxing out, consider only the flow is slightly higher than the sensor reports (probabilistically).
-        currentState.shotWeight += actualFlow;
+        currentState.shotWeight = scalesIsPresent() ? currentState.weight : currentState.shotWeight + actualFlow;
       }
       currentState.waterPumped += consideredFlow;
     }
@@ -321,8 +319,10 @@ static void lcdRefresh(void) {
     #endif
 
     /*LCD temp output*/
-    uint16_t lcdTemp = ((uint16_t)currentState.temperature > runningCfg.setpoint - runningCfg.offsetTemp && currentState.brewSwitchState)
-      ? (uint16_t)currentState.temperature / (runningCfg.setpoint - runningCfg.offsetTemp) + (runningCfg.setpoint - runningCfg.offsetTemp)
+    uint16_t brewTempSetPoint = runningCfg.setpoint + runningCfg.offsetTemp;
+    // float liveTempWithOffset = currentState.temperature - runningCfg.offsetTemp;
+    uint16_t lcdTemp = ((uint16_t)currentState.temperature > runningCfg.setpoint && currentState.brewSwitchState)
+      ? (uint16_t)currentState.temperature / brewTempSetPoint + runningCfg.setpoint
       : (uint16_t)currentState.temperature;
     lcdSetTemperature(lcdTemp);
 
@@ -344,7 +344,7 @@ static void lcdRefresh(void) {
       lcdSetFlow(
         currentState.weight > 0.4f // currentState.weight is always zero if scales are not present
           ? currentState.smoothedWeightFlow * 10.f
-          : currentState.consideredFlow ? currentState.consideredFlow * 100.f : currentState.smoothedPumpFlow * 10.f
+          : fmaxf(currentState.consideredFlow * 100.f, currentState.smoothedPumpFlow * 10.f)
       );
     }
 
@@ -368,7 +368,7 @@ static void lcdRefresh(void) {
 //###################################____SAVE_BUTTON____#######################################
 //#############################################################################################
 // Save the desired temp values to EEPROM
-void lcdTrigger1(void) {
+void lcdSaveSettingsTrigger(void) {
   LOG_VERBOSE("Saving values to EEPROM");
   bool rc;
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
@@ -379,8 +379,10 @@ void lcdTrigger1(void) {
       eepromCurrentValues.homeOnShotFinish              = lcdValues.homeOnShotFinish;
       eepromCurrentValues.basketPrefill                 = lcdValues.basketPrefill;
       eepromCurrentValues.brewDeltaState                = lcdValues.brewDeltaState;
-      eepromCurrentValues.warmupState                   = lcdValues.warmupState;
       eepromCurrentValues.switchPhaseOnThreshold        = lcdValues.switchPhaseOnThreshold;
+      eepromCurrentValues.switchPhaseOnPressureBelow    = lcdValues.switchPhaseOnPressureBelow;
+      eepromCurrentValues.switchOnWeightAbove           = lcdValues.switchOnWeightAbove;
+      eepromCurrentValues.switchOnWaterPumped           = lcdValues.switchOnWaterPumped;
       break;
     case SCREEN_MODES::SCREEN_profiles:
       // PRESSURE PARAMS
@@ -416,7 +418,7 @@ void lcdTrigger1(void) {
       eepromCurrentValues.brewDivider                   = lcdValues.brewDivider;
       break;
     case SCREEN_MODES::SCREEN_settings_system:
-      eepromCurrentValues.powerLineFrequency            = lcdValues.powerLineFrequency;
+      eepromCurrentValues.warmupState                   = lcdValues.warmupState;
       eepromCurrentValues.lcdSleep                      = lcdValues.lcdSleep;
       eepromCurrentValues.scalesF1                      = lcdValues.scalesF1;
       eepromCurrentValues.scalesF2                      = lcdValues.scalesF2;
@@ -440,17 +442,17 @@ void lcdTrigger1(void) {
   }
 }
 
-void lcdTrigger2(void) {
+void lcdScalesTareTrigger(void) {
   LOG_VERBOSE("Tare scales");
   if (scalesIsPresent()) scalesTare();
 }
 
-void lcdTrigger3(void) {
+void lcdHomeScreenScalesTrigger(void) {
   LOG_VERBOSE("Scales enabled or disabled");
   homeScreenScalesEnabled = lcdGetHomeScreenScalesEnabled();
 }
 
-void lcdTrigger4(void) {
+void lcdBrewGraphScalesTareTrigger(void) {
   LOG_VERBOSE("Predictive scales tare action completed!");
   if (!scalesIsPresent()) {
     if (currentState.shotWeight > 0.f) {
@@ -460,12 +462,21 @@ void lcdTrigger4(void) {
   } else scalesTare();
 }
 
+void lcdPumpPhaseShitfTrigger(void) {
+  pumpPhaseShift();
+  lcdShowPopup("Phase switched!");
+}
+
 //#############################################################################################
 //###############################____PRESSURE_CONTROL____######################################
 //#############################################################################################
 static void updateProfilerPhases(void) {
   float preInfusionFinishBar = 0.f;
   float shotTarget = -1.f;
+  float stopOnPressureAbove = -1;
+  float switchPhaseOnDrip = -1;
+  float pressureBelowRestriction = -1;
+  float waterPumpedInPhase = -1;
 
   if (runningCfg.stopOnWeightState) {
     shotTarget = (runningCfg.shotStopOnCustomWeight < 1.f)
@@ -486,14 +497,25 @@ static void updateProfilerPhases(void) {
   // Setup pre-infusion if needed
   if (runningCfg.preinfusionState) {
     if (runningCfg.preinfusionFlowState) { // flow based PI enabled
-      float stopOnPressureAbove = (runningCfg.switchPhaseOnThreshold) ? runningCfg.preinfusionFlowPressureTarget : -1;
-      addFlowPhase(Transition{runningCfg.preinfusionFlowVol}, runningCfg.preinfusionFlowPressureTarget, runningCfg.preinfusionFlowTime * 1000, stopOnPressureAbove);
-      addFlowPhase(Transition{0.f}, 0, runningCfg.preinfusionFlowSoakTime * 1000, -1);
+      // For now handling phase switching on restrictions here but as this grow will have to deal with it otherwise.
+      stopOnPressureAbove = runningCfg.switchPhaseOnThreshold ? runningCfg.preinfusionFlowPressureTarget : -1;
+      switchPhaseOnDrip = runningCfg.switchOnWeightAbove > 0.f ? runningCfg.switchOnWeightAbove : -1;
+      pressureBelowRestriction = runningCfg.switchPhaseOnPressureBelow > 0.f ? runningCfg.switchPhaseOnPressureBelow : -1;
+      waterPumpedInPhase = runningCfg.switchOnWaterPumped > 0.f ? runningCfg.switchOnWaterPumped : -1;
+
+
+      addFlowPhase(Transition{runningCfg.preinfusionFlowVol}, runningCfg.preinfusionFlowPressureTarget, runningCfg.preinfusionFlowTime * 1000, stopOnPressureAbove, -1, switchPhaseOnDrip, waterPumpedInPhase);
+      addFlowPhase(Transition{0.f}, 0, runningCfg.preinfusionFlowSoakTime * 1000, -1, pressureBelowRestriction, switchPhaseOnDrip, -1);
       preInfusionFinishBar = fmaxf(0.f, runningCfg.preinfusionFlowPressureTarget);
     } else { // pressure based PI enabled
-      float stopOnPressureAbove = (runningCfg.switchPhaseOnThreshold) ? runningCfg.preinfusionBar : -1;
-      addPressurePhase(Transition{(float) runningCfg.preinfusionBar}, 4.5f, runningCfg.preinfusionSec * 1000, stopOnPressureAbove);
-      addPressurePhase(Transition{0.f}, -1, runningCfg.preinfusionSoak * 1000, -1);
+      // For now handling phase switching on restrictions here but as this grow will have to deal with it otherwise.
+      stopOnPressureAbove = runningCfg.switchPhaseOnThreshold ? runningCfg.preinfusionBar : -1;
+      switchPhaseOnDrip = runningCfg.switchOnWeightAbove > 0.f ? runningCfg.switchOnWeightAbove : -1;
+      pressureBelowRestriction = runningCfg.switchPhaseOnPressureBelow > 0 ? runningCfg.switchPhaseOnPressureBelow : -1;
+      waterPumpedInPhase = runningCfg.switchOnWaterPumped > 0.f ? runningCfg.switchOnWaterPumped : -1;
+
+      addPressurePhase(Transition{(float) runningCfg.preinfusionBar}, 4.5f, runningCfg.preinfusionSec * 1000, stopOnPressureAbove, -1, switchPhaseOnDrip, waterPumpedInPhase);
+      addPressurePhase(Transition{0.f}, -1, runningCfg.preinfusionSoak * 1000, -1, pressureBelowRestriction, switchPhaseOnDrip, -1);
       preInfusionFinishBar = runningCfg.preinfusionBar;
     }
   }
@@ -502,43 +524,37 @@ static void updateProfilerPhases(void) {
   // Setup shot profiling
   if (runningCfg.pressureProfilingState) {
     if (runningCfg.flowProfileState) { // flow based profiling enabled
-      addFlowPhase(Transition{runningCfg.flowProfileStart, runningCfg.flowProfileEnd, TransitionCurve::LINEAR, runningCfg.flowProfileCurveSpeed * 1000}, runningCfg.flowProfilePressureTarget, -1, -1);
+      addFlowPhase(Transition{runningCfg.flowProfileStart, runningCfg.flowProfileEnd, TransitionCurve::LINEAR, runningCfg.flowProfileCurveSpeed * 1000}, runningCfg.flowProfilePressureTarget, -1, -1, -1, -1, -1);
     } else { // pressure based profiling enabled
       float ppStart = runningCfg.pressureProfilingStart;
       float ppEnd = runningCfg.pressureProfilingFinish;
       uint16_t rampAndHold = runningCfg.preinfusionRamp + runningCfg.pressureProfilingHold;
-      addPressurePhase(Transition{preInfusionFinishBar, ppStart, TransitionCurve::EASE_OUT, runningCfg.preinfusionRamp * 1000}, -1, rampAndHold * 1000, -1);
-      addPressurePhase(Transition{ppStart, ppEnd, TransitionCurve::EASE_IN_OUT, runningCfg.pressureProfilingLength * 1000}, -1, -1, -1);
+      addPressurePhase(Transition{preInfusionFinishBar, ppStart, TransitionCurve::EASE_OUT, runningCfg.preinfusionRamp * 1000}, -1, rampAndHold * 1000, -1, -1, -1, -1);
+      addPressurePhase(Transition{ppStart, ppEnd, TransitionCurve::EASE_IN_OUT, runningCfg.pressureProfilingLength * 1000}, -1, -1, -1, -1, -1, -1);
     }
   } else { // Shot profiling disabled. Default to 9 bars
-    addPressurePhase(Transition{preInfusionFinishBar, 9, TransitionCurve::EASE_OUT, runningCfg.preinfusionRamp * 1000}, -1, -1, -1);
+    addPressurePhase(Transition{preInfusionFinishBar, 9, TransitionCurve::EASE_OUT, runningCfg.preinfusionRamp * 1000}, -1, -1, -1, -1, -1, -1);
   }
 }
 
 void addFillBasketPhase(float flowRate) {
-  addFlowPhase(Transition(flowRate), -1, -1, 0.1f);
+  addFlowPhase(Transition(flowRate), -1, -1, 0.1f, -1, -1, -1);
 }
 
-void addPressurePhase(Transition pressure, float flowRestriction, int timeMs, float pressureAbove) {
-  addPhase(PHASE_TYPE::PHASE_TYPE_PRESSURE, pressure, flowRestriction, timeMs, pressureAbove);
+void addPressurePhase(Transition pressure, float flowRestriction, int timeMs, float pressureAbove, float pressureBelow, float shotWeight, float waterPumpedInPhase) {
+  addPhase(PHASE_TYPE::PHASE_TYPE_PRESSURE, pressure, flowRestriction, timeMs, pressureAbove, pressureBelow, shotWeight, waterPumpedInPhase);
 }
 
-void addFlowPhase(Transition flow, float pressureRestriction, int timeMs, float pressureAbove) {
-  addPhase(PHASE_TYPE::PHASE_TYPE_FLOW, flow, pressureRestriction, timeMs, pressureAbove);
+void addFlowPhase(Transition flow, float pressureRestriction, int timeMs, float pressureAbove, float pressureBelow, float shotWeight, float waterPumpedInPhase) {
+  addPhase(PHASE_TYPE::PHASE_TYPE_FLOW, flow, pressureRestriction, timeMs, pressureAbove, pressureBelow, shotWeight, waterPumpedInPhase);
 }
 
-void addPhase(
-  PHASE_TYPE type,
-  Transition target,
-  float restriction,
-  int timeMs,
-  float pressureAbove
-) {
+void addPhase(PHASE_TYPE type, Transition target, float restriction, int timeMs, float pressureAbove, float pressureBelow, float shotWeight, float waterPumpedInPhase) {
   profile.addPhase(Phase {
     .type           = type,
     .target         = target,
     .restriction    = restriction,
-    .stopConditions = PhaseStopConditions{ .time=timeMs, .pressureAbove=pressureAbove }
+    .stopConditions = PhaseStopConditions{ .time=timeMs, .pressureAbove=pressureAbove, .pressureBelow=pressureBelow, .weight=shotWeight, .waterPumpedInPhase=waterPumpedInPhase }
   });
 }
 
@@ -548,7 +564,7 @@ void onProfileReceived(Profile& newProfile) {
 static void profiling(void) {
   if (brewActive) { //runs this only when brew button activated and pressure profile selected
     uint32_t timeInShot = millis() - brewingTimer;
-    phaseProfiler.updatePhase(timeInShot, currentState);
+    phaseProfiler.updatePhase(timeInShot, currentState, runningCfg);
     CurrentPhase& currentPhase = phaseProfiler.getCurrentPhase();
     preinfusionFinished = currentPhase.getIndex() >= preInfusionFinishedPhaseIdx;
     ShotSnapshot shotSnapshot = buildShotSnapshot(timeInShot, currentState, currentPhase);
@@ -603,6 +619,7 @@ static void brewDetect(void) {
 
   if (currentState.brewSwitchState) {
     if(!paramsReset) {
+      lcdWakeUp();
       brewParamsReset();
       paramsReset = true;
       brewActive = true;
@@ -612,6 +629,7 @@ static void brewDetect(void) {
     systemHealthTimer = millis() + HEALTHCHECK_EVERY;
   } else {
     brewActive = false;
+    currentState.pumpClicks = getAndResetClickCounter();
     if(paramsReset) {
       brewParamsReset();
       paramsReset = false;
@@ -820,10 +838,14 @@ static void calibratePump(void) {
     delay(1500);
     sensorsReadPressure();
 
+
     unsigned long loopTimeout = millis() + 1500L;
     // Wait for pressure to reach desired level.
-    while (currentState.smoothedPressure < 0.95f) {
+    while (currentState.smoothedPressure < calibrationPressure) {
       watchdogReload();
+      #if defined(SINGLE_BOARD) || defined(INDEPENDENT_DIMMER)
+      closeValve();
+      #endif
       setPumpToRawValue(50);
       if (currentState.smoothedPressure < 0.05f) {
         getAndResetClickCounter();
@@ -849,14 +871,13 @@ static void calibratePump(void) {
 
   // Determine which phase has fewer clicks.
   long phaseDiffSanityCheck = systemState.pumpClicks[1] - systemState.pumpClicks[0];
-  if ( systemState.pumpCalibrationRetries < 4 ) {
-      if ((phaseDiffSanityCheck >= -2 && phaseDiffSanityCheck <= 2) || systemState.pumpClicks[0] <= 2 || systemState.pumpClicks[1] <= 2) {
+  if ( systemState.pumpCalibrationRetries < 2 ) {
+      if ((phaseDiffSanityCheck >= -1 && phaseDiffSanityCheck <= 1) || systemState.pumpClicks[0] <= 1 || systemState.pumpClicks[1] <= 1) {
       recalibrating = true;
       systemState.pumpCalibrationRetries++;
       goto CALIBRATE_PHASES;
     }
   }
-
   if (systemState.pumpClicks[1] < systemState.pumpClicks[0]) {
     pumpPhaseShift();
     lcdShowPopup("Pump phase [2]");
@@ -867,6 +888,6 @@ static void calibratePump(void) {
   }
   else lcdShowPopup("Pump phase [1]");
 
-  // Set this var to true so phase is never repeated.
+  // Set this var to true so boiler fill phase is never repeated.
   systemState.pumpCalibrationFinished = true;
 }
