@@ -14,7 +14,7 @@
 #define dimmerPin     PA1
 #define steamPin      PC15
 #define valvePin      PC13
-#define waterPin      PA12
+#define waterPin      PB14
 
 #ifdef PCBV2
 // PCB V2

@@ -60,6 +60,7 @@ const float calibrationPressure = 2.f;
 #else
 const float calibrationPressure = 0.65f;
 #endif
+const float SafetyTemperature=165.0f; // Gaggia v2 thermal fuse is 168.0f set value lower than that
 
 //Timers
 unsigned long systemHealthTimer;

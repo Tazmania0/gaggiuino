@@ -74,6 +74,7 @@ void deScale(eepromValues_t &runningCfg, const SensorState &currentState) {
 
 void solenoidBeat() {
   setPumpFullOn();
+  #ifndef HAVE_GAGGIA_V2
   closeValve();
   delay(1000);
   watchdogReload();
@@ -89,6 +90,20 @@ void solenoidBeat() {
   watchdogReload();
   openValve();
   setPumpOff();
+  #else
+  delay(500);
+  watchdogReload();
+  setPumpOff();
+  delay(1200);
+  setPumpFullOn();
+  watchdogReload();
+  delay(500);
+  watchdogReload();
+  setPumpOff();
+  delay(1200);
+  watchdogReload();
+  #endif
+ 
 }
 
 void backFlush(const SensorState &currentState) {

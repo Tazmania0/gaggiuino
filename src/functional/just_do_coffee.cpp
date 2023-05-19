@@ -19,7 +19,11 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
   float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;
 
   if (brewActive) { //if brewState == true
+  #ifdef HAVE_GAGGIA_V2
+    if(sensorTemperature <= brewTempSetPoint - 2.f) {
+  #else
     if(sensorTemperature <= brewTempSetPoint - 5.f) {
+  #endif      
       setBoilerOn();
     } else {
       float deltaOffset = 0.f;
@@ -35,12 +39,20 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
       }
     }
   } else { //if brewState == false
+    #ifdef HAVE_GAGGIA_V2
+    if (sensorTemperature <= ((float)brewTempSetPoint - 15.f)) {
+    #else
     if (sensorTemperature <= ((float)brewTempSetPoint - 10.f)) {
+    #endif  
       setBoilerOn();
     } else {
       int HPWR_LOW = runningCfg.hpwr / runningCfg.mainDivider;
       // Calculating the boiler heating power range based on the below input values
+      #ifdef HAVE_GAGGIA_V2 
+      int HPWR_OUT = mapRange(sensorTemperature, brewTempSetPoint - 15, brewTempSetPoint, runningCfg.hpwr, HPWR_LOW, 0);
+      #else
       int HPWR_OUT = mapRange(sensorTemperature, brewTempSetPoint - 10, brewTempSetPoint, runningCfg.hpwr, HPWR_LOW, 0);
+      #endif
       HPWR_OUT = constrain(HPWR_OUT, HPWR_LOW, runningCfg.hpwr);  // limits range of sensor values to HPWR_LOW and HPWR
 
       if (sensorTemperature <= ((float)brewTempSetPoint - 5.f)) {

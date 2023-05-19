@@ -89,8 +89,13 @@ public:
         return;
       }
     }
+    #ifdef HAVE_GAGGIA_V2
+    // Pressure has to cross the 5.5 bar threshold to opens meacanical grouphead valve
+    if (state.smoothedPressure < 5.5f) return;
+    #else
     // Pressure has to cross the 2 bar threshold.
     if (state.smoothedPressure < 2.1f) return;
+    #endif
 
     if (phaseTypePressure) {
       // If the pressure or flow are raising too fast dismiss the spike from the output.

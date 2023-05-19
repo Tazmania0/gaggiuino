@@ -112,7 +112,11 @@ void loop(void) {
   modeSelect();
   lcdRefresh();
   espCommsSendSensorData(currentState);
+ #if defined HAVE_GAGGIA_V2
+  systemHealthCheck(6.0f);
+#else
   systemHealthCheck(0.7f);
+#endif
 }
 
 //##############################################################################################################################
@@ -693,6 +697,9 @@ static void manualFlowControl(void) {
 //#############################################################################################
 
 static void brewDetect(void) {
+  #if HAVE_GAGGIA_V2
+  static bool preheat=true;
+  #endif
   // Do not allow brew detection while system hasn't finished it's startup procedures.
   if (!systemState.startupInitFinished) {
     return;
@@ -707,11 +714,33 @@ static void brewDetect(void) {
       paramsReset = true;
       brewActive = true;
     }
+    #ifdef HAVE_GAGGIA_V2
+        
+    if ((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature) //temperature is within 1c tolerance
+    {
+    float startTemperature=currentState.temperature;
+    while ((startTemperature>=(currentState.temperature-1.0f))&&preheat&&currentState.brewSwitchState) //
+    {
+      setBoilerOn();
+      lcdShowPopup("Preheating...");
+      delay(1500);
+      sensorsReadTemperature();
+      sensorReadSwitches();
+      watchdogReload();
+    } 
+    setBoilerOff();
+   // lcdRefresh();
+    preheat=false; 
+    }
+    #endif 
     // needs to be here as it creates a locking state soemtimes if not kept up to date during brew
     // mainly when shotWeight restriction kick in.
     systemHealthTimer = millis() + HEALTHCHECK_EVERY;
   } else {
     brewActive = false;
+    #ifdef HAVE_GAGGIA_V2
+    preheat=true;
+    #endif
     currentState.pumpClicks = getAndResetClickCounter();
     if(paramsReset) {
       brewParamsReset();
@@ -741,7 +770,7 @@ static inline void systemHealthCheck(float pressureThreshold) {
 
   /* This *while* is here to prevent situations where the system failed to get a temp reading and temp reads as 0 or -7(cause of the offset)
   If we would use a non blocking function then the system would keep the SSR in HIGH mode which would most definitely cause boiler overheating */
-  while (currentState.temperature <= 0.0f || currentState.temperature == NAN || currentState.temperature >= 170.0f) {
+  while (currentState.temperature <= 0.0f || currentState.temperature == NAN || currentState.temperature >= SafetyTemperature) {
     //Reloading the watchdog timer, if this function fails to run MCU is rebooted
     watchdogReload();
     /* In the event of the temp failing to read while the SSR is HIGH

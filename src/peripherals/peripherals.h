@@ -74,18 +74,22 @@ static inline bool waterPinState(void) {
 }
 
 static inline void openValve(void) {
+  #ifndef HAVE_GAGGIA_V2
   #if defined LEGO_VALVE_RELAY
     digitalWrite(valvePin, LOW);
   #else
     digitalWrite(valvePin, HIGH);
   #endif
+  #endif
 }
 
 static inline void closeValve(void) {
+  #ifndef HAVE_GAGGIA_V2
   #if defined LEGO_VALVE_RELAY
     digitalWrite(valvePin, HIGH);
   #else
     digitalWrite(valvePin, LOW);
+  #endif
   #endif
 }
 
