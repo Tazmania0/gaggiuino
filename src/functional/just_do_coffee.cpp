@@ -13,9 +13,9 @@ inline static float TEMP_DELTA(float d, const SensorState &currentState) {
   );
 }
 
-void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentState, const bool brewActive, const bool preinfusionFinished) {
-  lcdTargetState(0); // setting the target mode to "brew temp"
-  float brewTempSetPoint = runningCfg.setpoint + runningCfg.offsetTemp;
+void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentState, const bool brewActive) {
+  lcdTargetState((int)HEATING::MODE_brew); // setting the target mode to "brew temp"
+  float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
   float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;
 
   if (brewActive) { //if brewState == true
@@ -81,12 +81,12 @@ void pulseHeaters(const uint32_t pulseLength, const int factor_1, const int fact
 #endif
 
 void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
-  lcdTargetState(1); // setting the target mode to "steam temp"
+  currentState.steamSwitchState ? lcdTargetState((int)HEATING::MODE_steam) : lcdTargetState((int)HEATING::MODE_brew); // setting the steam/hot water target temp
   // steam temp control, needs to be aggressive to keep steam pressure acceptable
   float steamTempSetPoint = runningCfg.steamSetPoint + runningCfg.offsetTemp;
   float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;
 
-  if (currentState.smoothedPressure > 9.f || sensorTemperature > steamTempSetPoint) {
+  if (currentState.smoothedPressure > steamThreshold_ || sensorTemperature > steamTempSetPoint) {
     setBoilerOff();
     setSteamBoilerRelayOff();
     setSteamValveRelayOff();
@@ -99,8 +99,8 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
     }
     setSteamValveRelayOn();
     setSteamBoilerRelayOn();
-    #ifndef DREAM_STEAM_DISABLED // disabled for bigger boilers which have no  need of adjusting the pressure
-      if (currentState.smoothedPressure < 1.8f) {
+    #ifndef DREAM_STEAM_DISABLED // disabled for bigger boilers which have no  need of adding water during steaming
+      if (currentState.smoothedPressure < activeSteamPressure_) {
         #ifdef PUMP_NEEDS_OPEN_VALVE
           openValve();
         #endif
@@ -115,7 +115,7 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
   }
 
   /*In case steam is forgotten ON for more than 15 min*/
-  if (currentState.smoothedPressure > 3.f) {
+  if (currentState.smoothedPressure > passiveSteamPressure_) {
     currentState.isSteamForgottenON = millis() - steamTime >= STEAM_TIMEOUT;
   } else steamTime = millis();
 }
