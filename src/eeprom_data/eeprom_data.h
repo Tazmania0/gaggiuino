@@ -116,6 +116,7 @@ struct eepromValues_t {
   bool     homeOnShotFinish;
   bool     brewDeltaState;
   bool     basketPrefill;
+  bool     brewPreheat;
   int      scalesF1;
   int      scalesF2;
   float    pumpFlowAtZero;

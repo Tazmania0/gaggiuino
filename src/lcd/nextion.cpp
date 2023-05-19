@@ -135,6 +135,8 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeNum("deltaState", eepromCurrentValues.brewDeltaState);
   myNex.writeNum("bS.btTempDelta.val", eepromCurrentValues.brewDeltaState);
 
+  myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
+
   // System settings
   myNex.writeNum("sT.steamSetPoint.val", eepromCurrentValues.steamSetPoint);
   myNex.writeNum("sT.offSet.val", eepromCurrentValues.offsetTemp);
@@ -359,6 +361,7 @@ void lcdFetchBrewSettings(eepromValues_t &settings) {
   settings.homeOnShotFinish               = myNex.readNumber("homeOnBrewFinish");
   settings.basketPrefill                  = myNex.readNumber("basketPrefill");
   settings.brewDeltaState                 = myNex.readNumber("deltaState");
+  settings.brewPreheat                    = myNex.readNumber("bS.btPreheat.val");
 }
 
 void lcdFetchBoiler(eepromValues_t &settings) {

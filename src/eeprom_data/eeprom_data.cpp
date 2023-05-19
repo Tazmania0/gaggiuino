@@ -97,6 +97,7 @@ namespace {
     defaultData.homeOnShotFinish = false;
     defaultData.brewDeltaState = true;
     defaultData.basketPrefill = false;
+    defaultData.brewPreheat = false;
     // System settings
     defaultData.steamSetPoint = 155;
     defaultData.offsetTemp = 7;

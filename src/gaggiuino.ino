@@ -718,8 +718,8 @@ static void brewDetect(void) {
         
     if ((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature) //temperature is within 1c tolerance
     {
-    float startTemperature=currentState.temperature;
-    while ((startTemperature>=(currentState.temperature-1.0f))&&preheat&&currentState.brewSwitchState) //
+    float startTemperature=currentState.temperature; 
+    while ((startTemperature>=(currentState.temperature-1.0f))&&preheat&&currentState.brewSwitchState&&runningCfg.brewPreheat) //
     {
       setBoilerOn();
       lcdShowPopup("Preheating...");
