@@ -25,6 +25,7 @@ eepromValues_t runningCfg;
 SystemState systemState;
 
 LED tofnled;
+bool heating=false;
 
 void setup(void) {
   LOG_INIT();
@@ -323,10 +324,11 @@ static void lcdRefresh(void) {
     /*LCD temp output*/
     uint16_t brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
     // float liveTempWithOffset = currentState.temperature - runningCfg.offsetTemp;
-    uint16_t lcdTemp = ((uint16_t)currentState.temperature > ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
+    uint16_t lcdTemp = (((uint16_t)currentState.temperature > ACTIVE_PROFILE(runningCfg).setpoint) && currentState.brewSwitchState)
       ? (uint16_t)currentState.temperature / brewTempSetPoint + ACTIVE_PROFILE(runningCfg).setpoint
       : (uint16_t)currentState.temperature;
     lcdSetTemperature(lcdTemp);
+    lcdSetHeater(heating?64171:2016); //heating 64171, not heating 2016 (green)
 
     /*LCD weight output*/
     switch (lcdCurrentPageId) {
@@ -475,7 +477,11 @@ static void updateProfilerPhases(void) {
 
   //Setup release pressure + fill@7ml/sec
   if (runningCfg.basketPrefill) {
+    #ifdef HAVE_GAGGIA_V2
+    addFillBasketPhase(2.f);
+    #else
     addFillBasketPhase(7.f);
+    #endif
   }
 
   // Setup pre-infusion if needed
@@ -697,9 +703,6 @@ static void manualFlowControl(void) {
 //#############################################################################################
 
 static void brewDetect(void) {
-  #if HAVE_GAGGIA_V2
-  static bool preheat=true;
-  #endif
   // Do not allow brew detection while system hasn't finished it's startup procedures.
   if (!systemState.startupInitFinished) {
     return;
@@ -710,37 +713,36 @@ static void brewDetect(void) {
   if (currentState.brewSwitchState) {
     if(!paramsReset) {
       lcdWakeUp();
+    #ifdef HAVE_GAGGIA_V2   
+    if (((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature)&&runningCfg.brewPreheat) //temperature is within 1c tolerance
+    {
+      char tmp[25];
+          unsigned int check = snprintf(tmp, sizeof(tmp), "Preheating %1usec.",runningCfg.brewPreheat);
+          if (check > 0 && check <= sizeof(tmp)) {
+            lcdShowPopup(tmp);
+          }
+           setBoilerOn();
+       for(int8_t i=0; i<runningCfg.brewPreheat; i++)
+       {
+        delay(1000);
+        watchdogReload();
+       }       
+      
+    setBoilerOff();
+   // lcdRefresh();
+   // preheat=false; 
+    }
+    #endif 
       brewParamsReset();
       paramsReset = true;
       brewActive = true;
+
     }
-    #ifdef HAVE_GAGGIA_V2
-        
-    if ((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature) //temperature is within 1c tolerance
-    {
-    float startTemperature=currentState.temperature; 
-    while ((startTemperature>=(currentState.temperature-1.0f))&&preheat&&currentState.brewSwitchState&&runningCfg.brewPreheat) //
-    {
-      setBoilerOn();
-      lcdShowPopup("Preheating...");
-      delay(1500);
-      sensorsReadTemperature();
-      sensorReadSwitches();
-      watchdogReload();
-    } 
-    setBoilerOff();
-   // lcdRefresh();
-    preheat=false; 
-    }
-    #endif 
     // needs to be here as it creates a locking state soemtimes if not kept up to date during brew
     // mainly when shotWeight restriction kick in.
     systemHealthTimer = millis() + HEALTHCHECK_EVERY;
   } else {
     brewActive = false;
-    #ifdef HAVE_GAGGIA_V2
-    preheat=true;
-    #endif
     currentState.pumpClicks = getAndResetClickCounter();
     if(paramsReset) {
       brewParamsReset();

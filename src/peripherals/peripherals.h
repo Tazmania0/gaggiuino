@@ -5,7 +5,7 @@
 #include "pindef.h"
 #include "peripherals.h"
 #include <Arduino.h>
-
+extern bool heating;
 static inline void pinInit(void) {
   #if defined(LEGO_VALVE_RELAY)
     pinMode(valvePin, OUTPUT_OPEN_DRAIN);
@@ -26,10 +26,12 @@ static inline void pinInit(void) {
 
 // Actuating the heater element
 static inline void setBoilerOn(void) {
+  heating=true;
   digitalWrite(relayPin, HIGH);  // boilerPin -> HIGH
 }
 
 static inline void setBoilerOff(void) {
+  heating=false;
   digitalWrite(relayPin, LOW);  // boilerPin -> LOW
 }
 

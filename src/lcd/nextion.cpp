@@ -48,7 +48,7 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues) {
     myNex.writeNum("pi.piFlow.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFlowVol * 10.f);
     myNex.writeNum("pi.piBar.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFlowPressureTarget * 10.f);
   }
-  myNex.writeNum("pi.piPumped.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFilled);
+  myNex.writeNum("pi.piPumped.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFilled/10.f);
   myNex.writeNum("piRPressure", ACTIVE_PROFILE(eepromCurrentValues).preinfusionPressureAbove);
   myNex.writeNum("pi.piAbove.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionWeightAbove * 10.f);
 
@@ -126,7 +126,7 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeStr("home.qPf5.txt", eepromCurrentValues.profiles[4].name);
 
   // More brew settings
-  myNex.writeNum("homeOnBrewFinish", eepromCurrentValues.homeOnShotFinish);
+  myNex.writeNum("bckHome", eepromCurrentValues.homeOnShotFinish);
   myNex.writeNum("bS.btGoHome.val", eepromCurrentValues.homeOnShotFinish);
 
   myNex.writeNum("basketPrefill", eepromCurrentValues.basketPrefill);
@@ -135,7 +135,8 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeNum("deltaState", eepromCurrentValues.brewDeltaState);
   myNex.writeNum("bS.btTempDelta.val", eepromCurrentValues.brewDeltaState);
 
-  myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
+  myNex.writeNum("brewPreheat",eepromCurrentValues.brewPreheat);
+  //myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
 
   // System settings
   myNex.writeNum("sT.steamSetPoint.val", eepromCurrentValues.steamSetPoint);
@@ -144,7 +145,7 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeNum("sT.mDiv.val", eepromCurrentValues.mainDivider);
   myNex.writeNum("sT.bDiv.val", eepromCurrentValues.brewDivider);
 
-  myNex.writeNum("systemSleepTime", eepromCurrentValues.lcdSleep*60);
+//  myNex.writeNum("systemSleepTime", eepromCurrentValues.lcdSleep*60);
   myNex.writeNum("sP.n1.val", eepromCurrentValues.lcdSleep);
   myNex.writeNum("sP.lc1.val", eepromCurrentValues.scalesF1);
   myNex.writeNum("sP.lc2.val", eepromCurrentValues.scalesF2);
@@ -172,7 +173,7 @@ void uploadPageCfg(eepromValues_t &eepromCurrentValues) {
         myNex.writeNum("pi.piFlow.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFlowVol * 10.f);
         myNex.writeNum("pi.piBar.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFlowPressureTarget * 10.f);
       }
-      myNex.writeNum("pi.piPumped.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFilled);
+      myNex.writeNum("pi.piPumped.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionFilled/10.f);
       myNex.writeNum("piRPressure", ACTIVE_PROFILE(eepromCurrentValues).preinfusionPressureAbove);
       myNex.writeNum("pi.piAbove.val", ACTIVE_PROFILE(eepromCurrentValues).preinfusionWeightAbove * 10.f);
       break;
@@ -259,7 +260,7 @@ void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
     profile.preinfusionFlowVol = myNex.readNumber("pi.piFlow.val") / 10.f;
     profile.preinfusionFlowPressureTarget = myNex.readNumber("pi.piBar.val") / 10.f;
   }
-  profile.preinfusionFilled = myNex.readNumber("pi.piPumped.val");
+  profile.preinfusionFilled = myNex.readNumber("pi.piPumped.val")*10.f;
   profile.preinfusionPressureAbove = myNex.readNumber("piRPressure");
   profile.preinfusionWeightAbove = myNex.readNumber("pi.piAbove.val") / 10.f;
 }
@@ -358,10 +359,10 @@ void lcdFetchCurrentProfile(eepromValues_t & settings) {
 
 void lcdFetchBrewSettings(eepromValues_t &settings) {
   // More brew settings
-  settings.homeOnShotFinish               = myNex.readNumber("homeOnBrewFinish");
+  settings.homeOnShotFinish               = myNex.readNumber("bckHome");
   settings.basketPrefill                  = myNex.readNumber("basketPrefill");
   settings.brewDeltaState                 = myNex.readNumber("deltaState");
-  settings.brewPreheat                    = myNex.readNumber("bS.btPreheat.val");
+  settings.brewPreheat                    = myNex.readNumber("brewPreheat");
 }
 
 void lcdFetchBoiler(eepromValues_t &settings) {
@@ -468,8 +469,13 @@ void lcdSetUpTime(float val) {
 
 void lcdSetTemperature(uint16_t val) {
   myNex.writeNum("currentTemp", val);
+ // myNex.writeNum("n5.pco",64171);//2016 sys
 }
 
+void lcdSetHeater(uint16_t val) {
+  myNex.writeNum("home.n5.pco",val);
+  //myNex.writeNum("home.n5.pco",64171);//2016 sys
+}
 void lcdSetWeight(float val) {
   char tmp[6];
   int check = snprintf(tmp, sizeof(tmp), "%.1f", static_cast<double>(val));

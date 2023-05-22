@@ -39,6 +39,7 @@
 /**
 * Version 10:
 * - Add multiple brew profiles
+* - add preheat support 
 */
 struct eepromValues_t {
   uint16_t steamSetPoint;
@@ -116,7 +117,7 @@ struct eepromValues_t {
   bool     homeOnShotFinish;
   bool     brewDeltaState;
   bool     basketPrefill;
-  bool     brewPreheat;
+  uint8_t     brewPreheat;
   int      scalesF1;
   int      scalesF2;
   float    pumpFlowAtZero;
