@@ -126,17 +126,11 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeStr("home.qPf5.txt", eepromCurrentValues.profiles[4].name);
 
   // More brew settings
-  myNex.writeNum("bckHome", eepromCurrentValues.homeOnShotFinish);
-  myNex.writeNum("bS.btGoHome.val", eepromCurrentValues.homeOnShotFinish);
-
+ myNex.writeNum("bckHome", eepromCurrentValues.homeOnShotFinish);
   myNex.writeNum("basketPrefill", eepromCurrentValues.basketPrefill);
-  myNex.writeNum("bS.btPrefill.val", eepromCurrentValues.basketPrefill);
-
   myNex.writeNum("deltaState", eepromCurrentValues.brewDeltaState);
-  myNex.writeNum("bS.btTempDelta.val", eepromCurrentValues.brewDeltaState);
-
   myNex.writeNum("brewPreheat",eepromCurrentValues.brewPreheat);
-  //myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
+ // myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
 
   // System settings
   myNex.writeNum("sT.steamSetPoint.val", eepromCurrentValues.steamSetPoint);
@@ -145,7 +139,7 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeNum("sT.mDiv.val", eepromCurrentValues.mainDivider);
   myNex.writeNum("sT.bDiv.val", eepromCurrentValues.brewDivider);
 
-//  myNex.writeNum("systemSleepTime", eepromCurrentValues.lcdSleep*60);
+  //myNex.writeNum("systemSleepTime", eepromCurrentValues.lcdSleep*60);
   myNex.writeNum("sP.n1.val", eepromCurrentValues.lcdSleep);
   myNex.writeNum("sP.lc1.val", eepromCurrentValues.scalesF1);
   myNex.writeNum("sP.lc2.val", eepromCurrentValues.scalesF2);
@@ -375,7 +369,8 @@ void lcdFetchBoiler(eepromValues_t &settings) {
 
 void lcdFetchSystem(eepromValues_t &settings) {
   // System settings
-  settings.lcdSleep                       = myNex.readNumber("systemSleepTime") / 60;
+ // settings.lcdSleep                       = myNex.readNumber("systemSleepTime") / 60;
+  settings.lcdSleep                       = myNex.readNumber("sP.n1.val");
   settings.warmupState                    = myNex.readNumber("warmupState");
   settings.scalesF1                       = myNex.readNumber("sP.lc1.val");
   settings.scalesF2                       = myNex.readNumber("sP.lc2.val");
@@ -496,7 +491,7 @@ void lcdShowDebug(int val1, int val2) {
 
 void lcdShowPopup(const char *msg) {
   static unsigned int timer;
-  if(millis() > timer + 1000) {
+  if(millis() > timer + 1450) {
     myNex.writeStr("popupMSG.t0.txt", msg);
     myNex.writeStr("page popupMSG");
     timer = millis();
