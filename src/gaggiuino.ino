@@ -717,7 +717,7 @@ static void brewDetect(void) {
     if (((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature)&&runningCfg.brewPreheat) //temperature is within 1c tolerance
     {
       char tmp[25];
-          unsigned int check = snprintf(tmp, sizeof(tmp), "Preheating %1usec.",runningCfg.brewPreheat);
+          unsigned int check = snprintf(tmp, sizeof(tmp), "Preheating %1u sec.",runningCfg.brewPreheat);
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
           }
