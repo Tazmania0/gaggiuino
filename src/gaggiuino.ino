@@ -96,6 +96,8 @@ void setup(void) {
   tofnled.setColor(255, 87, 95); // 64171
 
   iwdcInit();
+  
+  sensorsRead();
 }
 
 //##############################################################################################################################
@@ -333,7 +335,20 @@ static void lcdRefresh(void) {
       ? (uint16_t)currentState.temperature / brewTempSetPoint + ACTIVE_PROFILE(runningCfg).setpoint
       : (uint16_t)currentState.temperature;
     lcdSetTemperature(currentState.waterTemperature);
-    lcdSetHeater(heating?64171:2016); //heating 64171, not heating 2016 (green)
+
+    // Change color of temperature display based on boiler heater activity 
+    switch (lcdCurrentPageId)
+    {
+    case NextionPage::Home:
+    case NextionPage::BrewManual: 
+      lcdSetHeater(heating?64171:2016,lcdCurrentPageId); //heating 64171, not heating 2016 (green)
+      break;
+    case NextionPage::BrewGraph:
+      lcdSetHeater(heating?63488:2016,lcdCurrentPageId); //heating 63488, not heating 2016 (green) 
+    break; 
+    default:
+      break;
+    }
     
     /*LCD weight output*/
     switch (lcdCurrentPageId) {

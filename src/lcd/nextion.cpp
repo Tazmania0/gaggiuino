@@ -465,10 +465,23 @@ void lcdSetTemperature(uint16_t val) {
  // myNex.writeNum("n5.pco",64171);//2016 sys
 }
 
-void lcdSetHeater(uint16_t val) {
-  myNex.writeNum("home.n5.pco",val);
-  //myNex.writeNum("home.n5.pco",64171);//2016 sys
-}
+void lcdSetHeater(uint16_t val, NextionPage page) {
+  switch (page)
+  {
+      case NextionPage::Home:
+        myNex.writeNum("home.n5.pco",val);
+        break;
+      case NextionPage::BrewGraph:
+         myNex.writeNum("brewGraph.x3.pco",val);
+        break; 
+      case NextionPage::BrewManual:
+        myNex.writeNum("bM.n1.pco",val);
+        break;
+      default:
+        break; 
+  }
+} 
+
 void lcdSetWeight(float val) {
   char tmp[6];
   int check = snprintf(tmp, sizeof(tmp), "%.1f", static_cast<double>(val));
