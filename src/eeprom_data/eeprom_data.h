@@ -37,11 +37,12 @@
 */
 
 /**
-* Version 10:
-* - Add multiple brew profiles
+* Version 12:
+* - Add DreamSteam runtime setting
 * - add preheat support 
 */
 struct eepromValues_t {
+  bool dreamSteamEnabled;
   uint16_t steamSetPoint;
   uint16_t offsetTemp;
   uint16_t hpwr;
@@ -125,6 +126,7 @@ struct eepromValues_t {
 
 void eepromInit(void);
 bool eepromWrite(eepromValues_t);
+struct eepromValues_t eepromGetDefaultValues(void);
 struct eepromValues_t eepromGetCurrentValues(void);
 
 #define ACTIVE_PROFILE(eepromValues) eepromValues.profiles[eepromValues.activeProfile]

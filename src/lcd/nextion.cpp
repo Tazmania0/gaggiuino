@@ -133,6 +133,7 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
  // myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
 
   // System settings
+  myNex.writeNum("dreamSteam", eepromCurrentValues.dreamSteamEnabled);
   myNex.writeNum("sT.steamSetPoint.val", eepromCurrentValues.steamSetPoint);
   myNex.writeNum("sT.offSet.val", eepromCurrentValues.offsetTemp);
   myNex.writeNum("sT.hpwr.val", eepromCurrentValues.hpwr);
@@ -359,6 +360,7 @@ void lcdFetchBrewSettings(eepromValues_t &settings) {
 }
 
 void lcdFetchBoiler(eepromValues_t &settings) {
+  settings.dreamSteamEnabled              = myNex.readNumber("dreamSteam");
   settings.steamSetPoint                  = myNex.readNumber("sT.steamSetPoint.val");
   settings.offsetTemp                     = myNex.readNumber("sT.offSet.val");
   settings.hpwr                           = myNex.readNumber("sT.hpwr.val");
@@ -368,7 +370,7 @@ void lcdFetchBoiler(eepromValues_t &settings) {
 
 void lcdFetchSystem(eepromValues_t &settings) {
   // System settings
-  settings.lcdSleep                       = myNex.readNumber("sP.n1.val"); // nextion sleep var 
+  settings.lcdSleep                       = myNex.readNumber("sP.n1.val"); // nextion sleep var
   settings.warmupState                    = myNex.readNumber("warmupState");
   settings.scalesF1                       = myNex.readNumber("sP.lc1.val");
   settings.scalesF2                       = myNex.readNumber("sP.lc2.val");
@@ -536,3 +538,5 @@ void trigger4(void) { lcdBrewGraphScalesTareTrigger(); }
 void trigger6(void) { lcdRefreshElementsTrigger(); }
 void trigger7(void) { lcdQuickProfileSwitch(); }
 void trigger8(void) { lcdSaveProfileTrigger(); }
+void trigger9(void) { lcdResetSettingsTrigger(); }
+void trigger10(void) { lcdLoadDefaultProfileTrigger(); }
