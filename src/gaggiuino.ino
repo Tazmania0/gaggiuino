@@ -74,7 +74,7 @@ void setup(void) {
 
   thermocoupleInit();
   LOG_INFO("Thermocouple Init");
-
+ // lcdShowPopup("Boot finished!");
   lcdUploadCfg(runningCfg);
   LOG_INFO("LCD cfg uploaded");
 
@@ -94,7 +94,7 @@ void setup(void) {
 
   // Change LED colour on setup exit.
   tofnled.setColor(255, 87, 95); // 64171
-  delay(500);
+
   iwdcInit();
 }
 
@@ -329,10 +329,10 @@ static void lcdRefresh(void) {
     /*LCD temp output*/
     uint16_t brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
     // float liveTempWithOffset = currentState.temperature - runningCfg.offsetTemp;
-    currentState.waterTemperature = ((uint16_t)currentState.temperature > ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
-      ? (uint16_t)currentState.temperature / brewTempSetPoint + ACTIVE_PROFILE(runningCfg).setpoint
-      : (uint16_t)currentState.temperature;
-    lcdSetTemperature(currentState.waterTemperature);
+    currentState.waterTemperature = (currentState.temperature > (float)ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
+      ? currentState.temperature / (float)brewTempSetPoint + (float)ACTIVE_PROFILE(runningCfg).setpoint
+      : currentState.temperature;
+    lcdSetTemperature((uint16_t)currentState.waterTemperature);
 
     // Change color of temperature display based on boiler heater activity 
     switch (lcdCurrentPageId)
@@ -425,7 +425,6 @@ void lcdSaveProfileTrigger(void) {
   LOG_VERBOSE("Saving profile to EEPROM");
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
-  eepromCurrentValues.activeProfile = runningCfg.activeProfile;
   lcdFetchCurrentProfile(eepromCurrentValues);
   tryEepromWrite(eepromCurrentValues);
 }
@@ -436,6 +435,7 @@ void lcdResetSettingsTrigger(void) {
 
 void lcdLoadDefaultProfileTrigger(void) {
   lcdSwitchActiveToStoredProfile(eepromGetDefaultValues());
+
   lcdShowPopup("Profile loaded!");
 }
 

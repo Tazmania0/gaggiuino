@@ -13,7 +13,7 @@
 const uint32_t STEAM_TIMEOUT = 900000UL; // steam mode timeout
 const float MAX_WATER_TEMP = 105.f; // max temp allowed in hot water mode
 #ifdef HAVE_GAGGIA_V2
-const float steamThreshold_ = 4.5f; // max allowed pressure before heaters are disabled
+const float steamThreshold_ = 4.0f; // max allowed pressure before heaters are disabled
 const float activeSteamPressure_ = 1.5f; // DreamSteam enabling threshold.
 const float passiveSteamPressure_ = 3.f; // DreamSteam disabling threshold.
 #else
