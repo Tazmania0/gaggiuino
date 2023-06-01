@@ -33,13 +33,12 @@ module.exports = {
       }
     ],
     "react/jsx-props-no-spreading": "off",
-    "react/self-closing-comp": "off",
+    'react/self-closing-comp': 'off',
     "react/destructuring-assignment": "off",
     "react/jsx-no-bind": "off",
     "react/prop-types": "off",
     "react/jsx-fragments": "off",
     'no-plusplus': 'off',
-	"allowForLoopAfterthoughts": "1", 
     "import/no-extraneous-dependencies": [
       "error",
       {
@@ -52,10 +51,5 @@ module.exports = {
     ]
   },
   ignorePatterns: ['build/*.js', 'scripts/*.js', 'config/*.js'],
-rules: {
-        'linebreak-style': ['error', process.platform === 'win32' ? 'windows' : 'unix'],
-		"react/prop-types": "off"
-		
- }
 
 };

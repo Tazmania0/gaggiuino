@@ -468,6 +468,9 @@ void lcdSetTemperature(uint16_t val) {
  // myNex.writeNum("n5.pco",64171);//2016 sys
 }
 
+void lcdSetTemperatureDecimal(uint16_t val) {
+  myNex.writeNum("dE.val", val);
+}
 void lcdSetHeater(uint16_t val, NextionPage page) {
   switch (page)
   {

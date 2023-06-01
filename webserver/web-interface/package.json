@@ -50,6 +50,7 @@
     "react-app-polyfill": "^3.0.0",
     "react-chartjs-2": "^5.2.0",
     "react-circular-input": "^0.2.4",
+    "react-dev-utils": "^12.0.1",
     "react-dom": "^18.2.0",
     "react-icons": "^4.8.0",
     "react-refresh": "^0.14.0",
@@ -158,7 +159,6 @@
     "eslint-plugin-jsx-a11y": "^6.7.1",
     "eslint-plugin-react": "^7.32.2",
     "eslint-plugin-react-hooks": "^4.6.0",
-    "http-proxy-middleware": "^2.0.6",
-    "react-dev-utils": "^12.0.1"
+    "http-proxy-middleware": "^2.0.6"
   }
 }
