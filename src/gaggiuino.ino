@@ -9,6 +9,8 @@ SimpleKalmanFilter smoothPressure(0.6f, 0.6f, 0.1f);
 SimpleKalmanFilter smoothPumpFlow(1.f, 1.f, 0.04f);
 SimpleKalmanFilter smoothScalesFlow(0.5f, 0.5f, 0.01f);
 SimpleKalmanFilter smoothConsideredFlow(0.1f, 0.1f, 0.1f);
+SimpleKalmanFilter smoothTemperture(2.0f,1.0f,0.1f);
+
 
 //default phases. Updated in updateProfilerPhases.
 Profile profile;
@@ -144,6 +146,7 @@ static void sensorReadSwitches(void) {
 static void sensorsReadTemperature(void) {
   if (millis() > thermoTimer) {
     currentState.temperature = thermocoupleRead() - runningCfg.offsetTemp;
+    currentState.smootedTemperature=smoothTemperture.updateEstimate(currentState.temperature);
     thermoTimer = millis() + GET_KTYPE_READ_EVERY;
   }
 }
@@ -329,9 +332,15 @@ static void lcdRefresh(void) {
     /*LCD temp output*/
     float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp; 
     // float liveTempWithOffset = currentState.temperature - runningCfg.offsetTemp;
-    currentState.waterTemperature = (currentState.temperature > (float)ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
-      ? currentState.temperature / (float)brewTempSetPoint + (float)ACTIVE_PROFILE(runningCfg).setpoint
-      : currentState.temperature;
+    
+    //currentState.waterTemperature = (currentState.temperature > (float)ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
+    //  ? currentState.temperature / (float)brewTempSetPoint + (float)ACTIVE_PROFILE(runningCfg).setpoint
+    //  : currentState.temperature;
+    // smooted temperature output 
+    currentState.waterTemperature = (currentState.smootedTemperature > (float)ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
+      ? currentState.smootedTemperature / (float)brewTempSetPoint + (float)ACTIVE_PROFILE(runningCfg).setpoint
+      : currentState.smootedTemperature;
+
 
     lcdSetTemperature(std::floor((uint16_t)currentState.waterTemperature));
     if(lcdCurrentPageId == NextionPage::Home) {
