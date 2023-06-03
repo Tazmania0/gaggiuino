@@ -162,7 +162,9 @@ static bool upgradeSchema_v11(eepromValues_t &targetValues, eepromValues_t_v11 &
   targetValues.homeOnShotFinish = loadedValues.homeOnShotFinish;
   targetValues.brewDeltaState = loadedValues.brewDeltaState;
   targetValues.basketPrefill = loadedValues.basketPrefill;
+  #ifdef BREW_PREHEAT
   targetValues.brewPreheat = loadedValues.brewPreheat;
+  #endif
   targetValues.scalesF1 = loadedValues.scalesF1;
   targetValues.scalesF2 = loadedValues.scalesF2;
   targetValues.pumpFlowAtZero = loadedValues.pumpFlowAtZero;

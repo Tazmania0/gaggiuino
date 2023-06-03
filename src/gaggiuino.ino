@@ -9,7 +9,7 @@ SimpleKalmanFilter smoothPressure(0.6f, 0.6f, 0.1f);
 SimpleKalmanFilter smoothPumpFlow(1.f, 1.f, 0.04f);
 SimpleKalmanFilter smoothScalesFlow(0.5f, 0.5f, 0.01f);
 SimpleKalmanFilter smoothConsideredFlow(0.1f, 0.1f, 0.1f);
-SimpleKalmanFilter smoothTemperture(2.0f,1.0f,0.1f);
+SimpleKalmanFilter smoothTemperture(2.0f,1.0f,0.2f);
 
 
 //default phases. Updated in updateProfilerPhases.
@@ -26,8 +26,11 @@ eepromValues_t runningCfg;
 
 SystemState systemState;
 
-LED tofnled;
+LED led;
+TOF tof;
+
 bool heating=false;
+
 
 void setup(void) {
   LOG_INIT();
@@ -63,8 +66,10 @@ void setup(void) {
   espCommsInit();
 
   // Initialize LED
-  tofnled.begin();
-  tofnled.setColor(255, 255, 255); // WHITE
+  led.begin();
+  led.setColor(255, 255, 255); // WHITE
+  // Init the tof sensor
+  tof.begin();
 
   // Initialising the vsaved values or writing defaults if first start
   eepromInit();
@@ -76,7 +81,7 @@ void setup(void) {
 
   thermocoupleInit();
   LOG_INFO("Thermocouple Init");
- // lcdShowPopup("Boot finished!");
+
   lcdUploadCfg(runningCfg);
   LOG_INFO("LCD cfg uploaded");
 
@@ -95,7 +100,7 @@ void setup(void) {
   LOG_INFO("Setup sequence finished");
 
   // Change LED colour on setup exit.
-  tofnled.setColor(255, 87, 95); // 64171
+  led.setColor(255, 87, 95); // 64171
 
   iwdcInit();
 }
@@ -135,6 +140,7 @@ static void sensorsRead(void) {
   sensorsReadPressure();
   calculateWeightAndFlow();
   updateStartupTimer();
+  readTankWaterLevel();
 }
 
 static void sensorReadSwitches(void) {
@@ -147,6 +153,7 @@ static void sensorsReadTemperature(void) {
   if (millis() > thermoTimer) {
     currentState.temperature = thermocoupleRead() - runningCfg.offsetTemp;
     currentState.smootedTemperature=smoothTemperture.updateEstimate(currentState.temperature);
+    currentState.temperature=currentState.smootedTemperature;
     thermoTimer = millis() + GET_KTYPE_READ_EVERY;
   }
 }
@@ -316,6 +323,7 @@ static void modeSelect(void) {
 //#############################################################################################
 
 static void lcdRefresh(void) {
+  uint16_t tempDecimal;
 
   if (millis() > pageRefreshTimer) {
     /*LCD pressure output, as a measure to beautify the graphs locking the live pressure read for the LCD alone*/
@@ -333,20 +341,12 @@ static void lcdRefresh(void) {
     float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp; 
     // float liveTempWithOffset = currentState.temperature - runningCfg.offsetTemp;
     
-    //currentState.waterTemperature = (currentState.temperature > (float)ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
-    //  ? currentState.temperature / (float)brewTempSetPoint + (float)ACTIVE_PROFILE(runningCfg).setpoint
-    //  : currentState.temperature;
-    // smooted temperature output 
-    currentState.waterTemperature = (currentState.smootedTemperature > (float)ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
-      ? currentState.smootedTemperature / (float)brewTempSetPoint + (float)ACTIVE_PROFILE(runningCfg).setpoint
-      : currentState.smootedTemperature;
-
-
+    currentState.waterTemperature = (currentState.temperature > (float)ACTIVE_PROFILE(runningCfg).setpoint && currentState.brewSwitchState)
+      ? currentState.temperature / (float)brewTempSetPoint + (float)ACTIVE_PROFILE(runningCfg).setpoint
+      : currentState.temperature;
+      //displays real temperature
+      currentState.waterTemperature=currentState.temperature;
     lcdSetTemperature(std::floor((uint16_t)currentState.waterTemperature));
-    if(lcdCurrentPageId == NextionPage::Home) {
-      uint16_t tempDecimal = (currentState.waterTemperature - (uint16_t)currentState.waterTemperature) * 10;
-      lcdSetTemperatureDecimal(tempDecimal);
-    }
 
     // Change color of temperature display based on boiler heater activity 
     switch (lcdCurrentPageId)
@@ -362,24 +362,29 @@ static void lcdRefresh(void) {
       break;
     }
     
-    /*LCD weight output*/
+
+    /*LCD weight & temp & water lvl output*/
+
     switch (lcdCurrentPageId) {
       case NextionPage::Home:
+        // temp decimal handling
+        tempDecimal = (currentState.waterTemperature - (uint16_t)currentState.waterTemperature) * 10;
+        lcdSetTemperatureDecimal(tempDecimal);
+        // water lvl
+        lcdSetTankWaterLvl(currentState.waterLvl);
+        //weight
         if (homeScreenScalesEnabled) lcdSetWeight(currentState.weight);
         break;
       case NextionPage::BrewGraph:
       case NextionPage::BrewManual:
+        // temp decimal handling
+        tempDecimal = (currentState.waterTemperature - (uint16_t)currentState.waterTemperature) * 10;
+        lcdSetTemperatureDecimal(tempDecimal);
+
         // If the weight output is a negative value lower than -0.8 you might want to tare again before extraction starts.
         if (currentState.shotWeight) lcdSetWeight(currentState.shotWeight > -0.8f ? currentState.shotWeight : -0.9f);
-        break;
-      default:
-        break; // don't push needless data on other pages
-    }
 
-    /*LCD flow output*/
-    switch (lcdCurrentPageId) {
-      case NextionPage::BrewGraph:
-      case NextionPage::BrewManual:
+        /*LCD flow output*/
         lcdSetFlow(
           currentState.weight > 0.4f // currentState.weight is always zero if scales are not present
             ? currentState.smoothedWeightFlow * 10.f
@@ -523,7 +528,7 @@ static void updateProfilerPhases(void) {
   //Setup release pressure + fill@7ml/sec
   if (runningCfg.basketPrefill) {
     #ifdef HAVE_GAGGIA_V2
-    addFillBasketPhase(3.f);
+    addFillBasketPhase(4.f);
     #else
     addFillBasketPhase(7.f);
     #endif
@@ -758,7 +763,7 @@ static void brewDetect(void) {
   if (currentState.brewSwitchState) {
     if(!paramsReset) {
       lcdWakeUp();
-    #ifdef HAVE_GAGGIA_V2   
+    #ifdef BREW_PREHEAT   
     if (((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature)&&runningCfg.brewPreheat) //temperature is within 1c tolerance
     {
       char tmp[25];
@@ -774,8 +779,6 @@ static void brewDetect(void) {
        }       
       
     setBoilerOff();
-   // lcdRefresh();
-   // preheat=false; 
     }
     #endif 
       brewParamsReset();
@@ -837,6 +840,7 @@ static inline void systemHealthCheck(float pressureThreshold) {
   while (currentState.isSteamForgottenON) {
     //Reloading the watchdog timer, if this function fails to run MCU is rebooted
     watchdogReload();
+    sensorReadSwitches();
     lcdShowPopup("TURN STEAM OFF NOW!");
     setPumpOff();
     setBoilerOff();
@@ -981,4 +985,16 @@ static void cpsInit(eepromValues_t &eepromValues) {
   } else if (cps > 0) { // 50 Hz
     eepromValues.powerLineFrequency = 50u;
   }
+}
+
+// return the reading in mm of the tank water level.
+static void readTankWaterLevel(void) {
+  uint32_t timer = millis();
+  uint16_t reading;
+  if (timer - millis() > 3000u) {
+    reading = tof.readLvl();
+    timer = millis();
+  }
+
+  currentState.waterLvl = mapRange(reading, 50.f, 3000.f, 100.f, 5.f, 0);
 }

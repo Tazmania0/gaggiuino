@@ -98,9 +98,13 @@ namespace {
     defaultData.homeOnShotFinish = false;
     defaultData.brewDeltaState = true;
     defaultData.basketPrefill = false;
+    #ifdef BREW_PREHEAT
     defaultData.brewPreheat = 0;  //added brew preheat support 
+    #endif
     // System settings
+    #ifdef DREAMSTEAM_GUI
     defaultData.dreamSteamEnabled = true;
+    #endif
     defaultData.steamSetPoint = 155;
     defaultData.offsetTemp = 7;
     defaultData.hpwr = 550;
@@ -177,8 +181,11 @@ bool eepromWrite(eepromValues_t eepromValuesNew) {
   || eepromValuesNew.pumpFlowAtZero > 0.310f
   || eepromValuesNew.scalesF1 < -20000
   || eepromValuesNew.scalesF2 > 20000
+  #ifdef BREW_PREHEAT
   || eepromValuesNew.brewPreheat > 9
-  || eepromValuesNew.brewPreheat < 0 )
+  || eepromValuesNew.brewPreheat < 0 
+  #endif
+  )
   {
     LOG_ERROR(errMsg);
     return false;

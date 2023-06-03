@@ -42,7 +42,9 @@
 * - add preheat support 
 */
 struct eepromValues_t {
+  #ifdef DREAMSTEAM_GUI
   bool dreamSteamEnabled;
+  #endif
   uint16_t steamSetPoint;
   uint16_t offsetTemp;
   uint16_t hpwr;
@@ -118,7 +120,9 @@ struct eepromValues_t {
   bool     homeOnShotFinish;
   bool     brewDeltaState;
   bool     basketPrefill;
+  #ifdef BREW_PREHEAT
   uint8_t     brewPreheat;
+  #endif
   int      scalesF1;
   int      scalesF2;
   float    pumpFlowAtZero;

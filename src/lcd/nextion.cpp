@@ -130,11 +130,15 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
  myNex.writeNum("bckHome", eepromCurrentValues.homeOnShotFinish);
   myNex.writeNum("basketPrefill", eepromCurrentValues.basketPrefill);
   myNex.writeNum("deltaState", eepromCurrentValues.brewDeltaState);
+  #ifdef BREW_PREHEAT
   myNex.writeNum("brewPreheat",eepromCurrentValues.brewPreheat);
+  #endif
  // myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
 
   // System settings
+  #ifdef DREAMSTEAM_GUI
   myNex.writeNum("dreamSteam", eepromCurrentValues.dreamSteamEnabled);
+  #endif
   myNex.writeNum("sT.steamSetPoint.val", eepromCurrentValues.steamSetPoint);
   myNex.writeNum("sT.offSet.val", eepromCurrentValues.offsetTemp);
   myNex.writeNum("sT.hpwr.val", eepromCurrentValues.hpwr);
@@ -357,11 +361,15 @@ void lcdFetchBrewSettings(eepromValues_t &settings) {
   settings.homeOnShotFinish               = myNex.readNumber("bckHome");
   settings.basketPrefill                  = myNex.readNumber("basketPrefill");
   settings.brewDeltaState                 = myNex.readNumber("deltaState");
+  #ifdef BREW_PREHEAT
   settings.brewPreheat                    = myNex.readNumber("brewPreheat");
+  #endif
 }
 
 void lcdFetchBoiler(eepromValues_t &settings) {
+  #ifdef DREAMSTEAM_GUI
   settings.dreamSteamEnabled              = myNex.readNumber("dreamSteam");
+  #endif
   settings.steamSetPoint                  = myNex.readNumber("sT.steamSetPoint.val");
   settings.offsetTemp                     = myNex.readNumber("sT.offSet.val");
   settings.hpwr                           = myNex.readNumber("sT.hpwr.val");
@@ -478,7 +486,8 @@ void lcdSetHeater(uint16_t val, NextionPage page) {
         myNex.writeNum("home.n5.pco",val);
         break;
       case NextionPage::BrewGraph:
-         myNex.writeNum("brewGraph.x3.pco",val);
+     //    myNex.writeNum("brewGraph.x3.pco",val);
+      myNex.writeNum("brewGraph.tGauge.pco",val);
         break; 
       case NextionPage::BrewManual:
         myNex.writeNum("bM.n1.pco",val);
@@ -515,6 +524,9 @@ void lcdShowPopup(const char *msg) {
   }
 }
 
+void lcdSetTankWaterLvl(uint16_t val) {
+  myNex.writeNum("j0.val", val);
+}
 void lcdTargetState(int val) {
   myNex.writeNum("targetState", val);
 }

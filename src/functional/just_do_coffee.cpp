@@ -19,11 +19,7 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
   float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;
 
   if (brewActive) { //if brewState == true
-  #ifdef HAVE_GAGGIA_V2
-    if(sensorTemperature <= brewTempSetPoint - 2.f) {
-  #else
     if(sensorTemperature <= brewTempSetPoint - 5.f) {
-  #endif      
       setBoilerOn();
     } else {
       float deltaOffset = 0.f;
@@ -107,7 +103,11 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
     }
     setSteamValveRelayOn();
     setSteamBoilerRelayOn();
-    if (runningCfg.dreamSteamEnabled && currentState.smoothedPressure < activeSteamPressure_) {
+    #ifdef DREAMSTEAM_GUI
+    if ( runningCfg.dreamSteamEnabled &&  currentState.smoothedPressure < activeSteamPressure_) {
+    #else
+    if (currentState.smoothedPressure < activeSteamPressure_) {
+    #endif    
       setPumpToRawValue(3);
     } else {
       setPumpOff();
