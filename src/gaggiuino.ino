@@ -119,6 +119,11 @@ void loop(void) {
   brewDetect();
   modeSelect();
   lcdRefresh();
+  if (heating)
+    led.setColor(255, 0, 0); // RED
+  else 
+    led.setColor(255, 87, 95); // 64171
+
   espCommsSendSensorData(currentState);
  #if defined HAVE_GAGGIA_V2
   systemHealthCheck(6.0f);
@@ -998,4 +1003,13 @@ static void readTankWaterLevel(void) {
 
   currentState.waterLvl = mapRange(reading, 30.f, 300.f, 100.f, 5.f, 0);
   currentState.waterLvl = constrain(currentState.waterLvl, 30.f, 300.f);
+}
+
+
+void lcdShowPopupNumber(char msg[],uint16_t val) {
+  char tmp[25];
+          unsigned int check = snprintf(tmp, sizeof(tmp), "%s  %1u",msg,val);
+          if (check > 0 && check <= sizeof(tmp)) {
+            lcdShowPopup(tmp);
+          }
 }
