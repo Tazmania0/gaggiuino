@@ -105,11 +105,22 @@ namespace {
     #ifdef DREAMSTEAM_GUI
     defaultData.dreamSteamEnabled = true;
     #endif
+    #ifndef HAVE_GAGGIA_V2
     defaultData.steamSetPoint = 155;
     defaultData.offsetTemp = 7;
+    #else
+    defaultData.steamSetPoint = 130;
+    defaultData.offsetTemp = 5;
+    #endif
+    #ifndef HAVE_GAGGIA_V2
     defaultData.hpwr = 550;
     defaultData.mainDivider = 5;
     defaultData.brewDivider = 3;
+    #else
+    defaultData.hpwr = 550;
+    defaultData.mainDivider = 7;
+    defaultData.brewDivider = 3;
+    #endif
     defaultData.powerLineFrequency = 50;
     defaultData.lcdSleep = 16;
     defaultData.warmupState = false;

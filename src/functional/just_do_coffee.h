@@ -32,6 +32,8 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
 void pulseHeaters(const uint32_t pulseLength, const int factor_1, const int factor_2, const bool brewActive);
 void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState);
 void hotWaterMode(const SensorState &currentState);
-
+#ifdef PREDICTIVE_POWER
+void predictivePower(const SensorState &currentState, float delta, int *factor1, int *factor2, bool *brewSet);
+#endif
 #endif
 

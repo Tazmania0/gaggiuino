@@ -29,7 +29,16 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
         deltaOffset = constrain(BREW_TEMP_DELTA, 0, tempDelta);
       }
       if (sensorTemperature <= brewTempSetPoint + deltaOffset) {
-        pulseHeaters(runningCfg.hpwr, runningCfg.mainDivider, runningCfg.brewDivider, brewActive);
+          #ifdef PREDICTIVE_POWER
+             int Pfactor1=runningCfg.mainDivider,Pfactor2=runningCfg.brewDivider;
+             bool bActive=brewActive;
+             predictivePower(currentState, brewTempSetPoint + deltaOffset-sensorTemperature, &Pfactor1, &Pfactor2, &bActive);
+            if(Pfactor2<255)
+               pulseHeaters(200, Pfactor1, Pfactor2, bActive);
+            else setBoilerOn();
+          #else
+            pulseHeaters(runningCfg.hpwr, runningCfg.mainDivider, runningCfg.brewDivider, brewActive);
+          #endif
       } else {
         setBoilerOff();
       }
@@ -55,7 +64,17 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
         pulseHeaters(HPWR_OUT, 1, runningCfg.mainDivider, brewActive);
       } else if (sensorTemperature < ((float)brewTempSetPoint)) {
         pulseHeaters(HPWR_OUT,  runningCfg.brewDivider, runningCfg.brewDivider, brewActive);
-      } else {
+      } else { 
+        #ifdef PREDICTIVE_POWER
+          if (sensorTemperature > (brewTempSetPoint + 4.0f))
+          {
+            setPumpToRawValue(5);
+            openValve();
+            delay(200);
+            setPumpOff();
+            closeValve();
+          }
+        #endif   
         setBoilerOff();
       }
     }
@@ -126,4 +145,38 @@ void hotWaterMode(const SensorState &currentState) {
   setPumpToRawValue(80);
   if (currentState.temperature < MAX_WATER_TEMP) setBoilerOn();
   else setBoilerOff();
+}
+
+//#############################################################################################
+//################################____PREDICTIVE_POWER_CONTROL____#############################
+//#############################################################################################
+void predictivePower(const SensorState& currentState, float delta, int* factor1, int* factor2, bool* brewSet) {
+  // https://www.engineeringtoolbox.com/water-flow-rates-heating-systems-d_659.html
+  // h - heater power for 1 ml/s
+  // h(kW) = 1*4.2*(100-25) == 315W for 1ml/s 
+  // Gaggia Classics V2 boiler heater is 900W
+  // Gaggia Classics V1 and V3 boiler heater is approx 1200W
+#ifdef HAVE_GAGGIA_V2
+  const float powerfactor = (10.0f * 315.0f) / 900.0f; //10 times maps power 0-10
+#else
+  const float powerfactor = (10.0f * 315.0f) / 1200.0f; //10 times maps power 0-10
+#endif
+
+  delta = ceil(delta); // add temperature difference penalty reduce power if temperature is higher add power if lower
+  if (delta < -1) delta = -1;
+  switch ((uint8_t)round((currentState.smoothedPumpFlow + 0.0f) * powerfactor) + (int)delta)
+  {
+  case  -1 ... 1: *factor1 = 2; *factor2 = 3; *brewSet = false;
+    break;
+  case 2 ... 3: *factor1 = 1; *factor2 = 2; *brewSet = false;
+    break;
+  case 4 ... 5: *factor1 = 1; *factor2 = 1; *brewSet = false;
+    break;
+  case 6 ... 7: *factor1 = 1; *factor2 = 3; *brewSet = true;
+  case 8 ... 9: *factor1 = 1; *factor2 = 7; *brewSet = true;
+    break;
+  case 10 ... 255: *factor1 = 1; *factor2 = 255;
+  default:
+    break;
+  }
 }
