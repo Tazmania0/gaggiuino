@@ -117,9 +117,9 @@ namespace {
     defaultData.mainDivider = 5;
     defaultData.brewDivider = 3;
     #else
-    defaultData.hpwr = 550;
+    defaultData.hpwr = 300;
     defaultData.mainDivider = 7;
-    defaultData.brewDivider = 3;
+    defaultData.brewDivider = 4;
     #endif
     defaultData.powerLineFrequency = 50;
     defaultData.lcdSleep = 16;

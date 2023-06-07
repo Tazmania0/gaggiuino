@@ -4,14 +4,25 @@
 
 extern unsigned long steamTime;
 // inline static float TEMP_DELTA(float d) { return (d*DELTA_RANGE); }
+#ifndef HAVE_GAGGIA_V2 //Gaggia classic boiler is 220ml, 0.35C temperature drop on every ml added
 inline static float TEMP_DELTA(float d, const SensorState &currentState) {
   return (
     d * (currentState.pumpFlow < 1.f
-      ? currentState.pumpFlow / 9.f
-      : currentState.pumpFlow / 10.f
+      ? currentState.pumpFlow / 90.f  //temp delta 1ml/sec in case of 100ml boiler
+      : currentState.pumpFlow / 100.f
     )
   );
 }
+#else //Gaggia V2 classic boiler is 100ml, 0.35 C temperature drop on every ml added
+inline static float TEMP_DELTA(float d, const SensorState &currentState) {
+  return (
+    d * (currentState.pumpFlow < 1.f
+      ? currentState.pumpFlow / 180.f  ///temp delta 1ml/sec in case of 200ml boiler
+      : currentState.pumpFlow / 200.f
+    )
+  );
+}
+#endif
 
 void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentState, const bool brewActive) {
   lcdTargetState((int)HEATING::MODE_brew); // setting the target mode to "brew temp"
@@ -22,7 +33,7 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
     if(sensorTemperature <= brewTempSetPoint - 5.f) {
       setBoilerOn();
     } else {
-      float deltaOffset = 0.f;
+      float deltaOffset = 0.5f;
       if (runningCfg.brewDeltaState) {
         float tempDelta = TEMP_DELTA(brewTempSetPoint, currentState);
         float BREW_TEMP_DELTA = mapRange(sensorTemperature, brewTempSetPoint, brewTempSetPoint + tempDelta, tempDelta, 0, 0);
@@ -158,15 +169,19 @@ void predictivePower(const SensorState& currentState, float delta, int* factor1,
   // Gaggia Classics V1 and V3 boiler heater is approx 1200W
 #ifdef HAVE_GAGGIA_V2
   const float powerfactor = (10.0f * 315.0f) / 900.0f; //10 times maps power 0-10
+  const float tempFactor = 100.0f-((219.0f*100.0f+25.0f)/220.0f); // 1ml water with temperature 25C drops boiler temperature by tempFactor 
 #else
   const float powerfactor = (10.0f * 315.0f) / 1200.0f; //10 times maps power 0-10
+  const float tempFactor = 100.0f-((99.0f*100.0f+25.0f)/100.0f); // 1ml water with temperature 25C drops boiler temperature by tempFactor 
 #endif
 
-  delta = ceil(delta); // add temperature difference penalty reduce power if temperature is higher add power if lower
-  if (delta < -1) delta = -1;
-  switch ((uint8_t)round((currentState.smoothedPumpFlow + 0.0f) * powerfactor) + (int)delta)
+  switch ((int)constrain(ceil((currentState.smoothedPumpFlow + delta/tempFactor) * powerfactor),-10,255))
   {
-  case  -1 ... 1: *factor1 = 2; *factor2 = 3; *brewSet = false;
+  case -10 ... -3: *factor1 = 4; *factor2 = 4; *brewSet = false;
+    break;
+  case  -2 ... -1: *factor1 = 3; *factor2 = 3; *brewSet = false;
+    break;
+  case  0 ... 1: *factor1 = 2; *factor2 = 3; *brewSet = false;
     break;
   case 2 ... 3: *factor1 = 1; *factor2 = 2; *brewSet = false;
     break;

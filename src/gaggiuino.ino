@@ -123,7 +123,7 @@ void loop(void) {
     led.setColor(255, 0, 0); // RED
   else 
     led.setColor(255, 87, 95); // 64171
-
+//https://www.rapidtables.com/web/color/RGB_Color.html
   espCommsSendSensorData(currentState);
  #if defined HAVE_GAGGIA_V2
   systemHealthCheck(6.0f);
@@ -1006,6 +1006,8 @@ static void brewDisco(void) {
   static uint8_t cstate = 1, val = 0;
   static uint32_t timer = millis();
   static uint8_t r,g,b;
+
+  if (brewActive) {
   if(millis() > timer) {
     // val<<3 adjusts from 5 bit quantity to 8 bit for the library
     if(val % 2 == 0) {
@@ -1016,7 +1018,7 @@ static void brewDisco(void) {
       r = (cstate & 4) ? val<<3 : b; // Red channel enabled on cstate = 4,5,6,7
       g = (cstate & 2) ? val<<3 : g; // Green channel enabled on cstate = 2,3,6,7
       b = (cstate & 1) ? val<<3 : r; // Blue channel enabled on cstate = 1,3,5,7
-}
+	}
     led.setColor(r,g,b);
     val++;
     if (val>31) { // if val has reached max,
@@ -1026,13 +1028,14 @@ static void brewDisco(void) {
         cstate = 0; // reset state
       }
     }
-    brewActive ? timer = millis() + 15u : timer = millis() + 1500u;
+     timer = millis() + 15u;
   }
+  } 
 }
+
 void lcdShowPopupNumber(char msg[],uint16_t val) {
   char tmp[25];
           unsigned int check = snprintf(tmp, sizeof(tmp), "%s  %1u",msg,val);
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
-          }
-}
+          }}
