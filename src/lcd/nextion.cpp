@@ -13,7 +13,7 @@ LED ledCtrl;
 void lcdInit(void) {
   myNex.begin(115200);
  //try to send reset command first
-  myNex.writeStr("rest","cmd");
+ // myNex.writeStr("rest");
   
   while (!lcdCheckSerialInit("\x88\xFF\xFF\xFF", 4)) {
     LOG_VERBOSE("Connecting to Nextion LCD...");
@@ -581,6 +581,9 @@ void lcdSetLedColour(SystemState& sys) {
   else colourID = 1;
 
   switch (colourID) {
+  case 0:
+    ledCtrl.setColor(10,10,10);
+    break;
   case 1:
     ledCtrl.setRed(colourCode);
     sys.ledColours[0] = colourCode;

@@ -33,7 +33,9 @@ void pulseHeaters(const uint32_t pulseLength, const int factor_1, const int fact
 void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState);
 void hotWaterMode(const SensorState &currentState);
 #ifdef PREDICTIVE_POWER
-void predictivePower(const SensorState &currentState, float delta, int *factor1, int *factor2, bool *brewSet);
+//void predictivePower(const SensorState &currentState, float delta, int *factor1, int *factor2, bool *brewSet);
+void predictivePower(const SensorState &currentState, float delta, const uint32_t pulseLength);
 #endif
 #endif
+
 

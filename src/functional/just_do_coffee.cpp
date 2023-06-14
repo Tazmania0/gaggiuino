@@ -4,7 +4,7 @@
 
 extern unsigned long steamTime;
 // inline static float TEMP_DELTA(float d) { return (d*DELTA_RANGE); }
-#ifndef HAVE_GAGGIA_V2 //Gaggia classic boiler is 220ml, 0.35C temperature drop on every ml added
+#ifndef HAVE_GAGGIA_V2 //Gaggia V2 classic boiler is 100ml, 0.75 C temperature drop on every ml added
 inline static float TEMP_DELTA(float d, const SensorState &currentState) {
   return (
     d * (currentState.pumpFlow < 1.f
@@ -13,7 +13,7 @@ inline static float TEMP_DELTA(float d, const SensorState &currentState) {
     )
   );
 }
-#else //Gaggia V2 classic boiler is 100ml, 0.35 C temperature drop on every ml added
+#else //Gaggia classic boiler is 220ml, 0.35C temperature drop on every ml added 
 inline static float TEMP_DELTA(float d, const SensorState &currentState) {
   return (
     d * (currentState.pumpFlow < 1.f
@@ -33,21 +33,24 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
     if(sensorTemperature <= brewTempSetPoint - 5.f) {
       setBoilerOn();
     } else {
-      float deltaOffset = 0.5f;
+      float deltaOffset = 0.0f;
       if (runningCfg.brewDeltaState) {
         float tempDelta = TEMP_DELTA(brewTempSetPoint, currentState);
         float BREW_TEMP_DELTA = mapRange(sensorTemperature, brewTempSetPoint, brewTempSetPoint + tempDelta, tempDelta, 0, 0);
         deltaOffset = constrain(BREW_TEMP_DELTA, 0, tempDelta);
       }
-      if (sensorTemperature <= brewTempSetPoint + deltaOffset) {
           #ifdef PREDICTIVE_POWER
-             int Pfactor1=runningCfg.mainDivider,Pfactor2=runningCfg.brewDivider;
-             bool bActive=brewActive;
-             predictivePower(currentState, brewTempSetPoint + deltaOffset-sensorTemperature, &Pfactor1, &Pfactor2, &bActive);
-            if(Pfactor2<255)
-               pulseHeaters(200, Pfactor1, Pfactor2, bActive);
-            else setBoilerOn();
+        if (sensorTemperature <= brewTempSetPoint + deltaOffset+5.0f) {
+           //  int Pfactor1=runningCfg.mainDivider,Pfactor2=runningCfg.brewDivider;
+           //  bool bActive=brewActive;
+           //  predictivePower(currentState, brewTempSetPoint + deltaOffset-sensorTemperature, &Pfactor1, &Pfactor2, &bActive);
+           // if(Pfactor2<255)
+           //    pulseHeaters(200, Pfactor1, Pfactor2, bActive);
+           // else setBoilerOn();
+           
+           predictivePower(currentState, brewTempSetPoint + deltaOffset-sensorTemperature, 600);
           #else
+        if (sensorTemperature <= brewTempSetPoint + deltaOffset+5.0f) {
             pulseHeaters(runningCfg.hpwr, runningCfg.mainDivider, runningCfg.brewDivider, brewActive);
           #endif
       } else {
@@ -76,7 +79,7 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
       } else if (sensorTemperature < ((float)brewTempSetPoint)) {
         pulseHeaters(HPWR_OUT,  runningCfg.brewDivider, runningCfg.brewDivider, brewActive);
       } else { 
-        #ifdef PREDICTIVE_POWER
+        #ifdef PREDICTIVE_POWER //reduce boiler temperature afer shot or steam mode 
           if (sensorTemperature > (brewTempSetPoint + 4.0f))
           {
             setPumpToRawValue(5);
@@ -161,25 +164,52 @@ void hotWaterMode(const SensorState &currentState) {
 //#############################################################################################
 //################################____PREDICTIVE_POWER_CONTROL____#############################
 //#############################################################################################
-void predictivePower(const SensorState& currentState, float delta, int* factor1, int* factor2, bool* brewSet) {
+//void predictivePower(const SensorState& currentState, float delta, int* factor1, int* factor2, bool* brewSet) {
+  void predictivePower(const SensorState& currentState, float delta, const uint32_t pulseLength) {
   // https://www.engineeringtoolbox.com/water-flow-rates-heating-systems-d_659.html
   // h - heater power for 1 ml/s
   // h(kW) = 1*4.2*(100-25) == 315W for 1ml/s 
   // Gaggia Classics V2 boiler heater is 900W
   // Gaggia Classics V1 and V3 boiler heater is approx 1200W
 #ifdef HAVE_GAGGIA_V2
-  const float powerfactor = (10.0f * 315.0f) / 900.0f; //10 times maps power 0-10
-  const float tempFactor = 100.0f-((219.0f*100.0f+25.0f)/220.0f); // 1ml water with temperature 25C drops boiler temperature by tempFactor 
+  const float powerfactor = (100.0f * 380.0f) / 900.0f; //10 times maps power 0-100 315 go to 400
+  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor 
 #else
-  const float powerfactor = (10.0f * 315.0f) / 1200.0f; //10 times maps power 0-10
-  const float tempFactor = 100.0f-((99.0f*100.0f+25.0f)/100.0f); // 1ml water with temperature 25C drops boiler temperature by tempFactor 
+  const float powerfactor = (100.0f * 315.0f) / 1200.0f; //10 times maps power 0-100
+  const float tempFactor = 30.0f*(100.0f-((99.0f*100.0f+25.0f)/100.0f)); // 1ml water with temperature 25C drops boiler temperature by tempFactor 
 #endif
+  static byte heaterState = LOW;
+  static unsigned long lastSwitchTime = 0;
+  uint8_t dutyCycle=0;
 
-  switch ((int)constrain(ceil((currentState.smoothedPumpFlow + delta/tempFactor) * powerfactor),-10,255))
+  if(delta<-3.0f) delta=-3.0f;
+  dutyCycle=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
+ // currentState.dutyCycle=dutyCycle;
+  //dutyCycle=(int)ceil(currentState.smoothedPumpFlow * powerfactor + tempFactor*delta);
+
+  unsigned long onTime = (dutyCycle * pulseLength) / 100;
+  unsigned long offTime = pulseLength - onTime;
+
+  unsigned long currentTime = millis();
+
+
+  //if((currentState.smoothedPumpFlow<0.5f) && (delta>=2.0f) )
+ // {
+  //  *factor1 = 1; *factor2 = 1; *brewSet = false;
+   // return;
+  //}
+  
+
+ // switch ((uint8_t)constrain(ceil((currentState.smoothedPumpFlow + delta/tempFactor) * powerfactor),-10,255))
+ // if(delta<-2.0f) delta=-2.0f;
+
+  //switch ((uint8_t)ceil((currentState.smoothedPumpFlow) * powerfactor)+(int)delta) //07.06
+  /*
+  switch ((int)ceil(currentState.smoothedPumpFlow * powerfactor + tempFactor*delta)) 
   {
-  case -10 ... -3: *factor1 = 4; *factor2 = 4; *brewSet = false;
-    break;
-  case  -2 ... -1: *factor1 = 3; *factor2 = 3; *brewSet = false;
+  //case -10 ... -3: *factor1 = 4; *factor2 = 4; *brewSet = false; //minimum power just to avoid temperature drop
+  //  break;
+  case  -10 ... -1: *factor1 = 3; *factor2 = 3; *brewSet = false;
     break;
   case  0 ... 1: *factor1 = 2; *factor2 = 3; *brewSet = false;
     break;
@@ -194,4 +224,40 @@ void predictivePower(const SensorState& currentState, float delta, int* factor1,
   default:
     break;
   }
+  */
+  if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
+  {
+    lastSwitchTime = currentTime;
+    heaterState = LOW;
+    setBoilerOff();
+  }
+  if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
+  {
+    lastSwitchTime = currentTime;
+    heaterState = HIGH;
+    setBoilerOn();
+  }
+}
+
+void slowPWM(const uint32_t pulseLength, uint8_t dutyCycle)
+{
+  static byte heaterState = LOW;
+  static unsigned long lastSwitchTime = 0;
+
+  unsigned long onTime = (dutyCycle * pulseLength) / 100;
+  unsigned long offTime = pulseLength - onTime;
+
+  unsigned long currentTime = millis();
+
+  if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
+  {
+    lastSwitchTime = currentTime;
+    heaterState = LOW;
+  }
+  if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
+  {
+    lastSwitchTime = currentTime;
+    heaterState = HIGH;
+  }
+ // digitalWrite(outputPin, outputState);
 }
