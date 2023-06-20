@@ -27,9 +27,21 @@ inline static float TEMP_DELTA(float d, const SensorState &currentState) {
 void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentState, const bool brewActive) {
   lcdTargetState((int)HEATING::MODE_brew); // setting the target mode to "brew temp"
   float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
-  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;
-
+  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;  
+  #ifdef HAVE_PID
+  pidSetpoint=brewTempSetPoint;
+  pidInput=sensorTemperature;
+  #endif
   if (brewActive) { //if brewState == true
+    #ifdef HAVE_PID
+      float deltaOffset = 0.0f;
+      if (runningCfg.brewDeltaState) {
+        float tempDelta = TEMP_DELTA(brewTempSetPoint, currentState);
+        float BREW_TEMP_DELTA = mapRange(sensorTemperature, brewTempSetPoint, brewTempSetPoint + tempDelta, tempDelta, 0, 0);
+        deltaOffset = constrain(BREW_TEMP_DELTA, 0, tempDelta);
+        pidSetpoint += deltaOffset;
+      }
+    #else //HAVE_PID
     if(sensorTemperature <= brewTempSetPoint - 5.f) {
       setBoilerOn();
     } else {
@@ -40,24 +52,19 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
         deltaOffset = constrain(BREW_TEMP_DELTA, 0, tempDelta);
       }
           #ifdef PREDICTIVE_POWER
-        if (sensorTemperature <= brewTempSetPoint + deltaOffset+5.0f) {
-           //  int Pfactor1=runningCfg.mainDivider,Pfactor2=runningCfg.brewDivider;
-           //  bool bActive=brewActive;
-           //  predictivePower(currentState, brewTempSetPoint + deltaOffset-sensorTemperature, &Pfactor1, &Pfactor2, &bActive);
-           // if(Pfactor2<255)
-           //    pulseHeaters(200, Pfactor1, Pfactor2, bActive);
-           // else setBoilerOn();
-           
+        if (sensorTemperature <= brewTempSetPoint + deltaOffset+5.0f) {           
            predictivePower(currentState, brewTempSetPoint + deltaOffset-sensorTemperature, 600);
           #else
         if (sensorTemperature <= brewTempSetPoint + deltaOffset+5.0f) {
             pulseHeaters(runningCfg.hpwr, runningCfg.mainDivider, runningCfg.brewDivider, brewActive);
-          #endif
+          #endif //PREDICTIVE_POWER
       } else {
         setBoilerOff();
       }
     }
+    #endif //have PID
   } else { //if brewState == false
+    #ifndef HAVE_PID    
     #ifdef HAVE_GAGGIA_V2
     if (sensorTemperature <= ((float)brewTempSetPoint - 15.f)) {
     #else
@@ -92,6 +99,17 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
         setBoilerOff();
       }
     }
+    #else //HAVE_PID  
+     if (sensorTemperature > (brewTempSetPoint + 4.0f))
+          {
+            setPumpToRawValue(5);
+            openValve();
+            delay(200);
+            setPumpOff();
+            closeValve();
+          }
+  #endif //HAVE_PID  
+
   }
   if (brewActive || !currentState.brewSwitchState) { // keep steam boiler supply valve open while steaming/descale only
     setSteamValveRelayOff();
@@ -122,18 +140,26 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
   // steam temp control, needs to be aggressive to keep steam pressure acceptable
   float steamTempSetPoint = runningCfg.steamSetPoint + runningCfg.offsetTemp;
   float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;
-
+  #ifdef HAVE_PID
+    pidSetpoint=steamTempSetPoint;
+    pidInput=sensorTemperature;
+  #endif
+ // #ifdef HAVE_PID
   if (currentState.smoothedPressure > steamThreshold_ || sensorTemperature > steamTempSetPoint) {
+    #ifndef HAVE_PID
     setBoilerOff();
+    #endif
     setSteamBoilerRelayOff();
     setSteamValveRelayOff();
     setPumpOff();
-  } else {
+  } else { //else
+    #ifndef HAVE_PID
     if (sensorTemperature < steamTempSetPoint) {
       setBoilerOn();
     } else {
       setBoilerOff();
     }
+    #endif
     setSteamValveRelayOn();
     setSteamBoilerRelayOn();
     #ifdef DREAMSTEAM_GUI
@@ -145,7 +171,7 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
     } else {
       setPumpOff();
     }
-  }
+  } //else 
 
   /*In case steam is forgotten ON for more than 15 min*/
   if (currentState.smoothedPressure > passiveSteamPressure_) {
@@ -253,11 +279,13 @@ void slowPWM(const uint32_t pulseLength, uint8_t dutyCycle)
   {
     lastSwitchTime = currentTime;
     heaterState = LOW;
+    setBoilerOff();
   }
   if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
   {
     lastSwitchTime = currentTime;
     heaterState = HIGH;
+    setBoilerOn();
   }
  // digitalWrite(outputPin, outputState);
 }

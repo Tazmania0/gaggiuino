@@ -30,7 +30,88 @@ LED led;
 TOF tof(systemState);
 
 bool heating=false;
+#ifdef HAVE_PID
 
+#include "functional/smithp.h"
+
+
+//0*(0.0032137+0.0032137*z
+//-0.9996429+z
+//400
+//0.0056232 +0.0056232z  
+//   ---------------------  
+//       -0.9993752 +z   
+
+//gain 10 t 700
+//0.0017854 +0.0017854z  
+//   ---------------------  
+//       -0.9996429 +z    
+
+
+// gain 12 t 700
+//0.0021425 +0.0021425z  
+//   ---------------------  
+//       -0.9996429 +z      
+
+//gain 12 t 500
+// 0.0029993 +0.0029993z  
+//   ---------------------  
+//       -0.9995001 +z    
+
+//gain 12 t 800
+// 0.0018747 +0.0018747z  
+//   ---------------------  
+//       -0.9996875 +z     
+
+//gain 11 t 800 
+//0.0017185 +0.0017185z  
+//   ---------------------  
+//       -0.9996875 +z   
+//GAIN 11 T 850
+//0.0016174 +0.0016174z  
+//   ---------------------  
+//       -0.9997059 +z     
+//gain 11 T 950
+//0.0014472 +0.0014472z  
+//  ---------------------  
+//       -0.9997369 +z   
+
+//gain 12 T 950
+//0.0015787+0.0015787*z 
+//  ---------------------  
+//       -0.9997369 +z   
+
+uint16_t task=0;
+uint32_t taskmillis=0;
+
+//const float a1=0.0032137,a2=0.0032137,b1=-0.9996429;
+//const float a1=0.0056232f ,a2=0.0056232f,b1=-0.9993752f;
+//const float a1=0.0017854 ,a2=0.0017854f,b1=-0.9996429f;
+//const float a1=0.0021425f ,a2=0.0021425f,b1=-0.9996429f;
+//const float a1=0.0029993f ,a2=0.0029993f,b1=-0.9995001f;
+//const float a1=0.0018747f ,a2=0.0018747f,b1=-0.9996875f;
+//const float a1=0.0017185f ,a2=0.0017185f,b1=-0.9996875f;
+//const float a1=0.0016174f ,a2=0.0016174f,b1=-0.9997059f;
+//const float a1=(GAIN*GET_KTYPE_READ_EVERY)/(TIMECONST*2000.0f);
+//const float a2=(GAIN*GET_KTYPE_READ_EVERY)/(TIMECONST*2000.0f);
+//const float b1=-(1.0f-GET_KTYPE_READ_EVERY/(1000*TIMECONST));
+//const float a1=GAIN*(1.0f - exp(-GET_KTYPE_READ_EVERY/(1000.0f*TIMECONST)))/2.0f;
+//const float a2=a1;
+//const float b1=-exp(-GET_KTYPE_READ_EVERY/(1000.0f*TIMECONST));
+
+const float Gain = 11.5f;
+const float TimeConstant = 850.0f; //Boiler Time Constant
+const float deadTime = 20000.0f; // Heater dead time ms
+const uint32_t sampleTime = 250; // Sample time 
+const float kp=18.0f,ki=0.005f,kd=0.0f;
+float pidInput,pidOutput,pidSetpoint;
+uint32_t PIDlastMillis = 0;
+
+//uint16_t task;
+//SmithPredictor(float, float, float, float,  uint32_t,float*, float*, float*,  float, float, float, QuickPID::Action);  
+//SmithPredictor heaterControl(a1,a2,b1,deadTime,sampleTime,&pidInput,&pidOutput,&pidSetpoint,kp,ki,kd,(QuickPID::Action)0);
+SmithPredictor heaterControl(Gain,TimeConstant,deadTime,sampleTime,&pidInput,&pidOutput,&pidSetpoint,kp,ki,kd,(QuickPID::Action)0);
+#endif
 
 void setup(void) {
   LOG_INIT();
@@ -102,7 +183,16 @@ void setup(void) {
   // Change LED colour on setup exit.
   led.setColor(255, 87, 95); // 64171
 
+#ifdef HAVE_PID
+  heaterControl.SetOutputLimits(0,100);
+  heaterControl.SetSampleTime(250);
+  heaterControl.SetMode((uint8_t)0);
+  for(uint8_t i=0; i<10;i++)
+{  sensorsReadTemperature();}
+  #endif
   iwdcInit();
+  
+  
 }
 
 //##############################################################################################################################
@@ -111,7 +201,7 @@ void setup(void) {
 
 
 //Main loop where all the logic is continuously run
-void loop(void) {
+void loop(void) {  
   fillBoiler();
   if (lcdCurrentPageId != lcdLastCurrentPageId) pageValuesRefresh();
   lcdListen();
@@ -119,6 +209,9 @@ void loop(void) {
   brewDetect();
   modeSelect();
   lcdRefresh();
+  #ifdef HAVE_PID
+  dutyUpdate();    
+  #endif
   if (heating)
     led.setColor(255, 0, 0); // RED
   else 
@@ -840,6 +933,10 @@ static inline void systemHealthCheck(float pressureThreshold) {
     setPumpOff();
     setBoilerOff();
     setSteamBoilerRelayOff();
+    #ifdef HAVE_PID
+    heaterControl.SetMode((uint8_t)0); //set Pid to manual
+    pidOutput=0.0f;
+    #endif
     if (millis() > thermoTimer) {
       LOG_ERROR("Cannot read temp from thermocouple (last read: %.1lf)!", static_cast<double>(currentState.temperature));
       currentState.steamSwitchState ? lcdShowPopup("COOLDOWN") : lcdShowPopup("TEMP READ ERROR"); // writing a LCD message
@@ -930,6 +1027,10 @@ static void fillBoiler(void) {
 
   if (currentState.temperature > BOILER_FILL_SKIP_TEMP) {
     systemState.startupInitFinished = true;
+    #ifdef HAVE_PID
+    heaterControl.SetMode(1);
+    heaterControl.SetInitalConditions(0.0f);
+    #endif
     return;
   }
 
@@ -941,6 +1042,10 @@ static void fillBoiler(void) {
   }
 #else
   systemState.startupInitFinished = true;
+  #ifdef HAVE_PID
+  heaterControl.SetMode(1);
+  heaterControl.SetInitalConditions(0.0f);
+  #endif
 #endif
 }
 
@@ -967,12 +1072,20 @@ static bool isSwitchOn(void) {
 static void fillBoilerUntilThreshod(unsigned long elapsedTime) {
   if (elapsedTime >= BOILER_FILL_TIMEOUT) {
     systemState.startupInitFinished = true;
+    #ifdef HAVE_PID
+    heaterControl.SetMode(1);
+    heaterControl.SetInitalConditions(0.0f);
+    #endif
     return;
   }
 
   if (isBoilerFull(elapsedTime)) {
     closeValve();
     setPumpOff();
+    #ifdef HAVE_PID
+    heaterControl.SetMode(1);
+    heaterControl.SetInitalConditions(0.0f);
+    #endif
     systemState.startupInitFinished = true;
     return;
   }
@@ -1048,3 +1161,63 @@ void lcdShowPopupNumber(char msg[],uint16_t val) {
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
           }}
+#ifdef HAVE_PID
+static void dutyUpdate()
+{ 
+          static byte heaterState = LOW;
+          static unsigned long lastSwitchTime = 0;
+
+          static unsigned long onTime = 0;
+          static unsigned long offTime = 2*runningCfg.hpwr;
+
+          unsigned long currentTime = millis();
+          float pidOutputCorrected = 0.f;
+          
+          if (heaterControl.Compute())
+          { task++;
+           pidOutputCorrected=pidOutput;
+
+
+#ifdef PREDICTIVE_POWER
+    if(brewActive&&(pidSetpoint>(currentState.smootedTemperature-5.0f)))
+    {
+#ifdef HAVE_GAGGIA_V2       
+            const float powerfactor = (100.0f * 380.0f) / 900.0f; // 10 times maps power 0-100 315 go to 400
+        //  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor
+#else
+            const float powerfactor = (100.0f * 315.0f) / 1200.0f;                           // 10 times maps power 0-100
+            const float tempFactor = 30.0f * (100.0f - ((99.0f * 100.0f + 25.0f) / 100.0f)); // 1ml water with temperature 25C drops boiler temperature by tempFactor
+#endif
+            // pidOutput=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
+            pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.5f) * powerfactor + pidOutput), 0, 100);
+   }
+#endif // PREDICTIVE_POWER            
+            if ((currentState.smoothedPressure > steamThreshold_) && currentState.steamSwitchState)
+            {
+                pidOutputCorrected = pidOutput = 0.f;
+            }
+            onTime = (pidOutputCorrected * runningCfg.hpwr) / 100;
+            offTime = runningCfg.hpwr - onTime;
+          } else 
+          {
+            if (pidInput<0.01f)
+            {
+              onTime=0;
+              offTime = runningCfg.hpwr;
+            }
+          }
+
+          if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
+          {
+            lastSwitchTime = currentTime;
+            heaterState = LOW;
+            setBoilerOff();
+          }
+          if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
+          {
+            lastSwitchTime = currentTime;
+            heaterState = HIGH;
+            setBoilerOn();
+          }
+}
+#endif

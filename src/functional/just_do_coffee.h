@@ -36,6 +36,10 @@ void hotWaterMode(const SensorState &currentState);
 //void predictivePower(const SensorState &currentState, float delta, int *factor1, int *factor2, bool *brewSet);
 void predictivePower(const SensorState &currentState, float delta, const uint32_t pulseLength);
 #endif
+#ifdef HAVE_PID
+extern float pidSetpoint;
+extern float pidInput;
+#endif
 #endif
 
 
