@@ -72,9 +72,13 @@ unsigned long thermoTimer;
 unsigned long scalesTimer;
 unsigned long flowTimer;
 unsigned long steamTime;
-
+#ifdef BREW_PREHEAT_1
+unsigned long brewpreheatTimer;
+#define BREW_PREHEAT_TIME 12000
+float preheatPower = 0.0f;
+#endif
 //scales vars
-float previousWeight  = 0;
+Measurements weightMeasurements(4);
 bool tareDone         = false;
 
 // brew detection vars

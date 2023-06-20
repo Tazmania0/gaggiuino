@@ -31,7 +31,6 @@ TOF tof(systemState);
 
 bool heating=false;
 #ifdef HAVE_PID
-
 #include "functional/smithp.h"
 
 
@@ -152,7 +151,7 @@ void setup(void) {
   // Init the tof sensor
   tof.init();
 
-  // Initialising the vsaved values or writing defaults if first start
+  // Initialising the saved values or writing defaults if first start
   eepromInit();
   runningCfg = eepromGetCurrentValues();
   LOG_INFO("EEPROM Init");
@@ -163,7 +162,7 @@ void setup(void) {
   thermocoupleInit();
   LOG_INFO("Thermocouple Init");
 
-  lcdUploadCfg(runningCfg);
+  lcdUploadCfg(runningCfg, systemState);
   LOG_INFO("LCD cfg uploaded");
 
   adsInit();
@@ -243,9 +242,22 @@ static void sensorsRead(void) {
 }
 
 static void sensorReadSwitches(void) {
+  #ifdef BREW_PREHEAT_1
+  static bool brewSwitch = false;
+  #endif
+  
   currentState.brewSwitchState = brewState();
   currentState.steamSwitchState = steamState();
   currentState.hotWaterSwitchState = waterPinState() || (currentState.brewSwitchState && currentState.steamSwitchState); // use either an actual switch, or the GC/GCP switch combo
+  #ifdef BREW_PREHEAT_1
+  if(currentState.brewSwitchState)
+  {
+    if (!brewSwitch)
+    brewpreheatTimer=millis()+ BREW_PREHEAT_TIME;
+  }
+  else brewpreheatTimer=0;
+  brewSwitch = currentState.brewSwitchState;
+  #endif
 }
 
 static void sensorsReadTemperature(void) {
@@ -258,24 +270,35 @@ static void sensorsReadTemperature(void) {
 }
 
 static void sensorsReadWeight(void) {
-  float elapsedTime = millis() - scalesTimer;
-  if (scalesIsPresent() && elapsedTime > GET_SCALES_READ_EVERY) {
+  uint32_t elapsedTime = millis() - scalesTimer;
+  currentState.scalesPresent = scalesIsPresent();
+  if (currentState.scalesPresent && elapsedTime > GET_SCALES_READ_EVERY) {
     if(!tareDone) {
       scalesTare(); //Tare at the start of any weighing cycle
-      if (!nonBrewModeActive && (fabsf(scalesGetWeight()) > 0.3f)) tareDone = false;
-      else tareDone = true;
+      if (!nonBrewModeActive && (fabsf(scalesGetWeight().value) > 0.3f)) {
+        tareDone = false;
     }
-    previousWeight = currentState.weight;
-    currentState.weight = scalesGetWeight();
-    currentState.weightFlow = 1000.f * (currentState.weight - previousWeight) / static_cast<float>(elapsedTime);
-    // currentState.smoothedWeightFlow = smoothScalesFlow.updateEstimate(currentState.weightFlow);
-    if (brewActive) currentState.shotWeight = currentState.weight;
+      else {
+        weightMeasurements.clear();
+        tareDone = true;
+      }
+    }
+
+    weightMeasurements.add(scalesGetWeight());
+    currentState.weight = weightMeasurements.latest().value;
+
+    if (brewActive) {
+      currentState.shotWeight = tareDone ? currentState.weight : 0.f;
+      currentState.weightFlow = fmax(0.f, weightMeasurements.measurementChange().changeSpeed());
+      currentState.smoothedWeightFlow = smoothScalesFlow.updateEstimate(currentState.weightFlow);
+    }
+
     scalesTimer = millis();
   }
 }
 
 static void sensorsReadPressure(void) {
-  float elapsedTime = millis() - pressureTimer;
+  uint32_t elapsedTime = millis() - pressureTimer;
 
   if (elapsedTime > GET_PRESSURE_READ_EVERY) {
     float elapsedTimeSec = elapsedTime / 1000.f;
@@ -296,13 +319,12 @@ static long sensorsReadFlow(float elapsedTimeSec) {
   previousSmoothedPumpFlow = currentState.smoothedPumpFlow;
   // Some flow smoothing
   currentState.smoothedPumpFlow = smoothPumpFlow.updateEstimate(currentState.pumpFlow);
-  currentState.smoothedWeightFlow = currentState.smoothedPumpFlow; // use predicted flow as hw scales flow
   currentState.pumpFlowChangeSpeed = (currentState.smoothedPumpFlow - previousSmoothedPumpFlow) / elapsedTimeSec;
   return pumpClicks;
 }
 
 static void calculateWeightAndFlow(void) {
-  long elapsedTime = millis() - flowTimer;
+  uint32_t elapsedTime = millis() - flowTimer;
 
   if (brewActive) {
     // Marking for tare in case smth has gone wrong and it has exited tare already.
@@ -324,12 +346,13 @@ static void calculateWeightAndFlow(void) {
         /* Probabilistically the flow is lower if the shot is just started winding up and we're flow profiling,
         once pressure stabilises around the setpoint the flow is either stable or puck restriction is high af. */
         if ((ACTIVE_PROFILE(runningCfg).mfProfileState || ACTIVE_PROFILE(runningCfg).tpType) && currentState.pressureChangeSpeed > 0.15f) {
-          if ((currentState.smoothedPressure < ACTIVE_PROFILE(runningCfg).mfProfileStart * 0.99f) || (currentState.smoothedPressure < ACTIVE_PROFILE(runningCfg).tfProfileStart * 0.99f)) {
+          if ((currentState.smoothedPressure < ACTIVE_PROFILE(runningCfg).mfProfileStart * 0.9f) 
+          || (currentState.smoothedPressure < ACTIVE_PROFILE(runningCfg).tfProfileStart * 0.9f)) {
             actualFlow *= 0.6f;
           }
         }
         currentState.consideredFlow = smoothConsideredFlow.updateEstimate(actualFlow);
-        currentState.shotWeight = scalesIsPresent() ? currentState.weight : currentState.shotWeight + actualFlow;
+        currentState.shotWeight = scalesIsPresent() ? currentState.shotWeight : currentState.shotWeight + actualFlow;
       }
       currentState.waterPumped += consideredFlow;
     }
@@ -346,10 +369,10 @@ static void calculateWeightAndFlow(void) {
 static void pageValuesRefresh() {
   if (lcdLastCurrentPageId == NextionPage::KeyboardNumeric) {
     // Read the page we're landing in: leaving keyboard page means a value could've changed in it
-    lcdFetchPage(runningCfg, lcdCurrentPageId, runningCfg.activeProfile);
+    lcdFetchPage(runningCfg, lcdCurrentPageId, systemState, runningCfg.activeProfile);
   } else {
     // Read the page we left, as it could've been changed in place (e.g. boolean toggles)
-    lcdFetchPage(runningCfg, lcdLastCurrentPageId, runningCfg.activeProfile);
+    lcdFetchPage(runningCfg, lcdLastCurrentPageId, systemState, runningCfg.activeProfile);
   }
 
   homeScreenScalesEnabled = lcdGetHomeScreenScalesEnabled();
@@ -536,7 +559,7 @@ void lcdSaveSettingsTrigger(void) {
   LOG_VERBOSE("Saving values to EEPROM");
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
-  lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, runningCfg.activeProfile);
+  lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, systemState, runningCfg.activeProfile);
   tryEepromWrite(eepromCurrentValues);
 }
 
@@ -598,7 +621,7 @@ void lcdRefreshElementsTrigger(void) {
   }
 
   // Make the necessary changes
-  uploadPageCfg(eepromCurrentValues);
+  uploadPageCfg(eepromCurrentValues, systemState);
   // refresh the screen elements
   pageValuesRefresh();
 }
@@ -868,7 +891,7 @@ static void brewDetect(void) {
   if (currentState.brewSwitchState) {
     if(!paramsReset) {
       lcdWakeUp();
-    #ifdef BREW_PREHEAT   
+    #ifdef BREW_PREHEAT  
     if (((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature)&&runningCfg.brewPreheat) //temperature is within 1c tolerance
     {
       char tmp[25];
@@ -886,6 +909,20 @@ static void brewDetect(void) {
     setBoilerOff();
     }
     #endif 
+    #ifdef BREW_PREHEAT_1
+    if (millis() < brewpreheatTimer){
+      preheatPower=20.0f;
+      int PreheatSec = (int) (brewpreheatTimer-millis())/1000;
+      char tmp[25];
+          unsigned int check = snprintf(tmp, sizeof(tmp), "Preheating %2i sec.", PreheatSec);
+          if (check > 0 && check <= sizeof(tmp)) {
+            lcdShowPopup(tmp);
+          }
+      systemHealthTimer = millis() + HEALTHCHECK_EVERY;
+      return;
+    }
+    preheatPower = 0.0f;
+    #endif
       brewParamsReset();
       paramsReset = true;
       brewActive = true;
@@ -895,6 +932,9 @@ static void brewDetect(void) {
     // mainly when shotWeight restriction kick in.
     systemHealthTimer = millis() + HEALTHCHECK_EVERY;
   } else {
+    #ifdef BREW_PREHEAT_1
+    preheatPower = 0.0f;
+    #endif
     brewActive = false;
     currentState.pumpClicks = getAndResetClickCounter();
     if(paramsReset) {
@@ -908,13 +948,13 @@ static void brewParamsReset(void) {
   tareDone                 = false;
   currentState.shotWeight  = 0.f;
   currentState.pumpFlow    = 0.f;
-  previousWeight           = 0.f;
   currentState.weight      = 0.f;
   currentState.waterPumped = 0.f;
   brewingTimer             = millis();
   flowTimer                = brewingTimer;
   systemHealthTimer        = brewingTimer + HEALTHCHECK_EVERY;
 
+  weightMeasurements.clear();
   predictiveWeight.reset();
   phaseProfiler.reset();
 }
@@ -1114,14 +1154,14 @@ static void cpsInit(eepromValues_t &eepromValues) {
 
 // return the reading in mm of the tank water level.
 static void readTankWaterLevel(void) {
-  uint16_t reading = 0;
+  // uint16_t reading = 0;
 
-    reading = tof.readLvl();
-  reading = constrain(reading, 1, 150);
-  currentState.waterLvl = mapRange(reading, 1.f, 150.f, 100.f, 1.f, 0);
-  currentState.waterLvl = constrain(currentState.waterLvl, 1.f, 100.f);
+  // reading = tof.readLvl();
+  // reading = constrain(reading, 1, 150);
+  // currentState.waterLvl = mapRange(reading, 1.f, 150.f, 100.f, 1.f, 0);
+  // currentState.waterLvl = constrain(currentState.waterLvl, 1.f, 100.f);
 
-  // currentState.waterLvl = tof.readLvl();
+  currentState.waterLvl = tof.readLvl();
   }
 
 static void brewDisco(void) {
@@ -1152,7 +1192,10 @@ static void brewDisco(void) {
     }
      timer = millis() + 15u;
   }
-  } 
+  } else {
+    if (lcdCurrentPageId == NextionPage::Led) lcdSetLedColour(systemState, runningCfg);
+    else led.setColor(systemState.ledColours[0], systemState.ledColours[1], systemState.ledColours[2]);
+  }
 }
 
 void lcdShowPopupNumber(char msg[],uint16_t val) {
@@ -1176,7 +1219,9 @@ static void dutyUpdate()
           if (heaterControl.Compute())
           { task++;
            pidOutputCorrected=pidOutput;
-
+#ifdef BREW_PREHEAT_1
+           pidOutputCorrected = constrain(pidOutputCorrected+preheatPower,0,100);    
+#endif               
 
 #ifdef PREDICTIVE_POWER
     if(brewActive&&(pidSetpoint>(currentState.smootedTemperature-5.0f)))
@@ -1191,7 +1236,7 @@ static void dutyUpdate()
             // pidOutput=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
             pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.5f) * powerfactor + pidOutput), 0, 100);
    }
-#endif // PREDICTIVE_POWER            
+#endif // PREDICTIVE_POWER      
             if ((currentState.smoothedPressure > steamThreshold_) && currentState.steamSwitchState)
             {
                 pidOutputCorrected = pidOutput = 0.f;

@@ -3,7 +3,6 @@
 #define EEPROM_DATA_H
 
 #include <Arduino.h>
-#include "../log.h"
 
 /**
 * NOTE: changing these constants requires:
@@ -126,6 +125,10 @@ struct eepromValues_t {
   int      scalesF1;
   int      scalesF2;
   float    pumpFlowAtZero;
+  bool ledState;
+  uint8_t ledR;
+  uint8_t ledG;
+  uint8_t ledB;
 };
 
 void eepromInit(void);
