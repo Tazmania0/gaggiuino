@@ -910,19 +910,24 @@ static void brewDetect(void) {
     }
     #endif 
     #ifdef BREW_PREHEAT_1
-    if (millis() < brewpreheatTimer){
-      preheatPower=20.0f;
+    if ((millis() < brewpreheatTimer)&&((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.smootedTemperature)){
+      preheatPower=25.0f;
       int PreheatSec = (int) (brewpreheatTimer-millis())/1000;
-      char tmp[25];
+      if ((PreheatSec>=2)&&(PreheatSec%2==0))
+      {
+        char tmp[25];
           unsigned int check = snprintf(tmp, sizeof(tmp), "Preheating %2i sec.", PreheatSec);
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
           }
+      }
+      
       systemHealthTimer = millis() + HEALTHCHECK_EVERY;
       return;
     }
     preheatPower = 0.0f;
-    #endif
+    brewpreheatTimer=0;
+    #endif  
       brewParamsReset();
       paramsReset = true;
       brewActive = true;
@@ -934,6 +939,7 @@ static void brewDetect(void) {
   } else {
     #ifdef BREW_PREHEAT_1
     preheatPower = 0.0f;
+    brewpreheatTimer=0;
     #endif
     brewActive = false;
     currentState.pumpClicks = getAndResetClickCounter();
@@ -1225,7 +1231,7 @@ static void dutyUpdate()
 
 #ifdef PREDICTIVE_POWER
     if(brewActive&&(pidSetpoint>(currentState.smootedTemperature-5.0f)))
-    {
+    { //profile.globalStopConditions.time
 #ifdef HAVE_GAGGIA_V2       
             const float powerfactor = (100.0f * 380.0f) / 900.0f; // 10 times maps power 0-100 315 go to 400
         //  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor
@@ -1236,11 +1242,20 @@ static void dutyUpdate()
             // pidOutput=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
             pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.5f) * powerfactor + pidOutput), 0, 100);
    }
-#endif // PREDICTIVE_POWER      
-            if ((currentState.smoothedPressure > steamThreshold_) && currentState.steamSwitchState)
+#endif // PREDICTIVE_POWER
+/*
+char tmp[25];
+          unsigned int check = snprintf(tmp, sizeof(tmp), "tEMP  %3.1F",(currentState.smootedTemperature+runningCfg.offsetTemp-pidSetpoint));
+          if (check > 0 && check <= sizeof(tmp)) {
+            lcdShowPopup(tmp);
+          }*/
+           
+            if (((currentState.smoothedPressure > steamThreshold_) && currentState.steamSwitchState)||((currentState.smootedTemperature+runningCfg.offsetTemp-pidSetpoint)>=4.0f))
             {
-                pidOutputCorrected = pidOutput = 0.f;
+                pidOutputCorrected = 0.0f;
+                pidOutput = 0.f;
             }
+            
             onTime = (pidOutputCorrected * runningCfg.hpwr) / 100;
             offTime = runningCfg.hpwr - onTime;
           } else 
@@ -1264,5 +1279,6 @@ static void dutyUpdate()
             heaterState = HIGH;
             setBoilerOn();
           }
+          
 }
 #endif
