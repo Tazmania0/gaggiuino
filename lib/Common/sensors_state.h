@@ -26,7 +26,8 @@ struct SensorState {
   float consideredFlow;
   long pumpClicks;
   uint16_t waterLvl;
-  float smootedTemperature;
+  bool tofReady;
+  uint16_t tofReading;  float smootedTemperature;
 };
 
 struct SensorStateSnapshot {

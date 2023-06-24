@@ -27,84 +27,11 @@ eepromValues_t runningCfg;
 SystemState systemState;
 
 LED led;
-TOF tof(systemState);
+TOF tof(currentState);
 
 bool heating=false;
 #ifdef HAVE_PID
 #include "functional/smithp.h"
-
-
-//0*(0.0032137+0.0032137*z
-//-0.9996429+z
-//400
-//0.0056232 +0.0056232z  
-//   ---------------------  
-//       -0.9993752 +z   
-
-//gain 10 t 700
-//0.0017854 +0.0017854z  
-//   ---------------------  
-//       -0.9996429 +z    
-
-
-// gain 12 t 700
-//0.0021425 +0.0021425z  
-//   ---------------------  
-//       -0.9996429 +z      
-
-//gain 12 t 500
-// 0.0029993 +0.0029993z  
-//   ---------------------  
-//       -0.9995001 +z    
-
-//gain 12 t 800
-// 0.0018747 +0.0018747z  
-//   ---------------------  
-//       -0.9996875 +z     
-
-//gain 11 t 800 
-//0.0017185 +0.0017185z  
-//   ---------------------  
-//       -0.9996875 +z   
-//GAIN 11 T 850
-//0.0016174 +0.0016174z  
-//   ---------------------  
-//       -0.9997059 +z     
-//gain 11 T 950
-//0.0014472 +0.0014472z  
-//  ---------------------  
-//       -0.9997369 +z   
-
-//gain 12 T 950
-//0.0015787+0.0015787*z 
-//  ---------------------  
-//       -0.9997369 +z   
-
-uint16_t task=0;
-uint32_t taskmillis=0;
-
-//const float a1=0.0032137,a2=0.0032137,b1=-0.9996429;
-//const float a1=0.0056232f ,a2=0.0056232f,b1=-0.9993752f;
-//const float a1=0.0017854 ,a2=0.0017854f,b1=-0.9996429f;
-//const float a1=0.0021425f ,a2=0.0021425f,b1=-0.9996429f;
-//const float a1=0.0029993f ,a2=0.0029993f,b1=-0.9995001f;
-//const float a1=0.0018747f ,a2=0.0018747f,b1=-0.9996875f;
-//const float a1=0.0017185f ,a2=0.0017185f,b1=-0.9996875f;
-//const float a1=0.0016174f ,a2=0.0016174f,b1=-0.9997059f;
-//const float a1=(GAIN*GET_KTYPE_READ_EVERY)/(TIMECONST*2000.0f);
-//const float a2=(GAIN*GET_KTYPE_READ_EVERY)/(TIMECONST*2000.0f);
-//const float b1=-(1.0f-GET_KTYPE_READ_EVERY/(1000*TIMECONST));
-//const float a1=GAIN*(1.0f - exp(-GET_KTYPE_READ_EVERY/(1000.0f*TIMECONST)))/2.0f;
-//const float a2=a1;
-//const float b1=-exp(-GET_KTYPE_READ_EVERY/(1000.0f*TIMECONST));
-
-const float Gain = 11.5f;
-const float TimeConstant = 850.0f; //Boiler Time Constant
-const float deadTime = 20000.0f; // Heater dead time ms
-const uint32_t sampleTime = 250; // Sample time 
-const float kp=18.0f,ki=0.005f,kd=0.0f;
-float pidInput,pidOutput,pidSetpoint;
-uint32_t PIDlastMillis = 0;
 
 //uint16_t task;
 //SmithPredictor(float, float, float, float,  uint32_t,float*, float*, float*,  float, float, float, QuickPID::Action);  
@@ -147,7 +74,7 @@ void setup(void) {
 
   // Initialize LED
   led.begin();
-  led.setColor(255, 255, 255); // WHITE
+  led.setColor(9, 0, 9); // WHITE
   // Init the tof sensor
   tof.init();
 
@@ -188,6 +115,9 @@ void setup(void) {
   heaterControl.SetMode((uint8_t)0);
   for(uint8_t i=0; i<10;i++)
 {  sensorsReadTemperature();}
+
+//init pid timer
+  PidTimer();
   #endif
   iwdcInit();
   
@@ -222,7 +152,6 @@ void loop(void) {
 #else
   systemHealthCheck(0.7f);
 #endif
- // brewDisco();
 }
 
 //##############################################################################################################################
@@ -239,6 +168,7 @@ static void sensorsRead(void) {
   calculateWeightAndFlow();
   updateStartupTimer();
   readTankWaterLevel();
+  crazyLed();
 }
 
 static void sensorReadSwitches(void) {
@@ -910,8 +840,11 @@ static void brewDetect(void) {
     }
     #endif 
     #ifdef BREW_PREHEAT_1
-    if ((millis() < brewpreheatTimer)&&((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.smootedTemperature)){
+    if (((OPERATION_MODES::OPMODE_descale!=selectedOperationalMode)||(OPERATION_MODES::OPMODE_flush!=selectedOperationalMode))
+          &&(millis() < brewpreheatTimer)&&((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.smootedTemperature)){
       preheatPower=25.0f;
+ 
+    //  lcdShowPopupNumber("Mode:",(uint16_t)selectedOperationalMode );
       int PreheatSec = (int) (brewpreheatTimer-millis())/1000;
       if ((PreheatSec>=2)&&(PreheatSec%2==0))
       {
@@ -1160,47 +1093,29 @@ static void cpsInit(eepromValues_t &eepromValues) {
 
 // return the reading in mm of the tank water level.
 static void readTankWaterLevel(void) {
-  // uint16_t reading = 0;
-
-  // reading = tof.readLvl();
-  // reading = constrain(reading, 1, 150);
-  // currentState.waterLvl = mapRange(reading, 1.f, 150.f, 100.f, 1.f, 0);
-  // currentState.waterLvl = constrain(currentState.waterLvl, 1.f, 100.f);
-
   currentState.waterLvl = tof.readLvl();
   }
 
-static void brewDisco(void) {
-  static uint8_t cstate = 1, val = 0;
-  static uint32_t timer = millis();
-  static uint8_t r,g,b;
 
+static void crazyLed(void) {
   if (brewActive) {
-  if(millis() > timer) {
-    // val<<3 adjusts from 5 bit quantity to 8 bit for the library
-    if(val % 2 == 0) {
-      b = (cstate & 4) ? val<<3 : r; // Blue channel enabled on cstate = 4,5,6,7
-      g = (cstate & 2) ? val<<3 : g; // Green channel enabled on cstate = 2,3,6,7
-      r = (cstate & 1) ? val<<3 : b; // Red channel enabled on cstate = 1,3,5,7
-    } else {
-      r = (cstate & 4) ? val<<3 : b; // Red channel enabled on cstate = 4,5,6,7
-      g = (cstate & 2) ? val<<3 : g; // Green channel enabled on cstate = 2,3,6,7
-      b = (cstate & 1) ? val<<3 : r; // Blue channel enabled on cstate = 1,3,5,7
-	}
-    led.setColor(r,g,b);
-    val++;
-    if (val>31) { // if val has reached max,
-      val = 0;  // reset val
-      cstate++; // next state
-      if (cstate > 7) { // if state has reached max
-        cstate = 0; // reset state
-      }
+    switch(lcdCurrentPageId) {
+      case NextionPage::BrewGraph:
+      case NextionPage::BrewManual:
+        led.setDisco(15u);
+        break;
+      case NextionPage::Flush:
+        led.setDisco(5u);
+        break;
+      case NextionPage::Descale:
+        led.setDisco(500u);
+        break;
+      default:
+        break;
     }
-     timer = millis() + 15u;
-  }
   } else {
-    if (lcdCurrentPageId == NextionPage::Led) lcdSetLedColour(systemState, runningCfg);
-    else led.setColor(systemState.ledColours[0], systemState.ledColours[1], systemState.ledColours[2]);
+    if (lcdCurrentPageId == NextionPage::Led) lcdSetLedColour(runningCfg);
+    else led.setColor(runningCfg.ledR, runningCfg.ledG, runningCfg.ledB);
   }
 }
 
@@ -1210,9 +1125,13 @@ void lcdShowPopupNumber(char msg[],uint16_t val) {
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
           }}
+
+
+
 #ifdef HAVE_PID
 static void dutyUpdate()
 { 
+  /*      void heaterBeat()
           static byte heaterState = LOW;
           static unsigned long lastSwitchTime = 0;
 
@@ -1220,8 +1139,10 @@ static void dutyUpdate()
           static unsigned long offTime = 2*runningCfg.hpwr;
 
           unsigned long currentTime = millis();
+  // void heaterBeat()        
+  */ 
           float pidOutputCorrected = 0.f;
-          
+
           if (heaterControl.Compute())
           { task++;
            pidOutputCorrected=pidOutput;
@@ -1230,10 +1151,13 @@ static void dutyUpdate()
 #endif               
 
 #ifdef PREDICTIVE_POWER
-    if(brewActive&&(pidSetpoint>(currentState.smootedTemperature-5.0f)))
+// float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
+//  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;  
+
+    if(brewActive&&!nonBrewModeActive&&(((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.smootedTemperature))) 
     { //profile.globalStopConditions.time
 #ifdef HAVE_GAGGIA_V2       
-            const float powerfactor = (100.0f * 380.0f) / 900.0f; // 10 times maps power 0-100 315 go to 400
+            const float powerfactor = (100.0f * 320.0f) / 900.0f; // 10 times maps power 0-100 315 go to 400
         //  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor
 #else
             const float powerfactor = (100.0f * 315.0f) / 1200.0f;                           // 10 times maps power 0-100
@@ -1255,18 +1179,11 @@ char tmp[25];
                 pidOutputCorrected = 0.0f;
                 pidOutput = 0.f;
             }
-            
+          
             onTime = (pidOutputCorrected * runningCfg.hpwr) / 100;
             offTime = runningCfg.hpwr - onTime;
-          } else 
-          {
-            if (pidInput<0.01f)
-            {
-              onTime=0;
-              offTime = runningCfg.hpwr;
-            }
-          }
-
+          } 
+/*
           if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
           {
             lastSwitchTime = currentTime;
@@ -1279,6 +1196,46 @@ char tmp[25];
             heaterState = HIGH;
             setBoilerOn();
           }
-          
+*/         
+}
+
+void PidTimer()
+{
+  // Initialize the PID timer
+  _timerP = new HardwareTimer(TIM11);
+  _timerChannelP = 1; // set timer channel 1
+  if (runningCfg.powerLineFrequency == 50u)
+  {
+    _timerPeriodP = 5000; // set the timer period to 5000 microseconds (5 millisecond)
+  } else
+  {
+    _timerPeriodP = 4166; // set the timer period to  4166 microseconds (5 millisecond)
+  }
+  _timerP->setMode(_timerChannelP, TIMER_OUTPUT_COMPARE);
+  _timerP->setOverflow(_timerPeriodP, MICROSEC_FORMAT);
+  _timerP->attachInterrupt(_timerChannelP, heaterBeat);
+  _timerP->refresh();
+  _timerP->resume();
+}
+
+void heaterBeat()
+{
+   static volatile byte heaterState = LOW;
+          static volatile unsigned long lastSwitchTime = 0;
+          volatile unsigned  long currentTime = millis();
+          noInterrupts();
+         if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
+          {
+            lastSwitchTime = currentTime;
+            heaterState = LOW;
+            setBoilerOff();
+          }
+          if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
+          {
+            lastSwitchTime = currentTime;
+            heaterState = HIGH;
+            setBoilerOn();
+          }
+          interrupts();
 }
 #endif

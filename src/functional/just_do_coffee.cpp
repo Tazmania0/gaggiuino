@@ -100,16 +100,16 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
       }
     }
     #else //HAVE_PID 
-      /*
+      
      if (sensorTemperature > (brewTempSetPoint + 4.0f))
           {
             setPumpToRawValue(5);
             openValve();
-             delay(50);
+             delay(200);
             setPumpOff();
             closeValve();
           }
-          */
+          
   #endif //HAVE_PID  
 
   }
