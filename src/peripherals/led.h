@@ -13,6 +13,7 @@ class LED {
     void setBlue(uint8_t blue);
     void setGreen(uint8_t green);
     void setDisco(uint32_t timer);
+    void heaterState(bool heating, uint8_t R, uint8_t G, uint8_t B);
 
   private:
     NCP5623 tankLED;

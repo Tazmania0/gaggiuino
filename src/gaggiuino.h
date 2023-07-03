@@ -165,14 +165,23 @@ uint32_t taskmillis=0;
 //const float a2=a1;
 //const float b1=-exp(-GET_KTYPE_READ_EVERY/(1000.0f*TIMECONST));
 
-const float Gain = 13.0f;
-const float TimeConstant = 850.0f; //Boiler Time Constant
+//const float Gain = 12.5f;
+//const float Gain = 6.f;
+//const float TimeConstant = 750.0f; //Boiler Time Constant
+
 const float deadTime = 20000.0f; // Heater dead time ms
 const uint32_t sampleTime = 250; // Sample time 
 //const float kp=18.0f,ki=0.005f,kd=0.0f;
-const float kp=20.0f,ki=0.01f,kd=0.002f;
+//const float kp=35.0f,ki=0.02f,kd=0.000f;
+const float kp=40.0f,ki=0.0002f,kd=0.000f;
+//const float kp=1.0f,ki=0.000f,kd=0.000f;
 float pidInput,pidOutput,pidSetpoint;
 //uint32_t PIDlastMillis = 0;
+uint32_t steadyState;
+//calculated time and gain constant 
+const float TimeConstant = 3200.0f; //Boiler Time Constant
+//calculated gain around 30-32
+const float Gain = 32.0f;
 
 #endif
 

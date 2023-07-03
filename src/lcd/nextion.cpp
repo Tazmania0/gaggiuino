@@ -140,7 +140,7 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues) {
 }
 
 // This is never called again after boot
-void lcdUploadCfg(eepromValues_t &eepromCurrentValues, SystemState &sys) {
+void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   // bool profileType = false;
 
   // Profile names for all buttons
@@ -177,9 +177,6 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues, SystemState &sys) {
 
   // Led
   myNex.writeNum("ledOn", eepromCurrentValues.ledState);
-  sys.ledColours[0] = eepromCurrentValues.ledR;
-  sys.ledColours[1] = eepromCurrentValues.ledR;
-  sys.ledColours[2] = eepromCurrentValues.ledB;
 
   lcdUploadProfile(eepromCurrentValues);
 }
@@ -265,7 +262,7 @@ void uploadPageCfg(eepromValues_t &eepromCurrentValues, SystemState &sys) {
       }
       break;
     default:
-      lcdUploadCfg(eepromCurrentValues, sys);
+      lcdUploadCfg(eepromCurrentValues);
       break;
   }
 }
@@ -593,7 +590,7 @@ void lcdSetLedColour(eepromValues_t& settings) {
 
   // Handling active colour customisations
   if (lcdCurrentPageId == NextionPage::Led) {
-    colourCode = myNex.readNumber("ledID"); // reading the slider colour code
+    colourCode = myNex.readNumber("ledNum"); // reading the slider colour code
     // extracting the slider id
     if (colourCode > 510) colourID = 3;
     else if (colourCode > 255) colourID = 2;
