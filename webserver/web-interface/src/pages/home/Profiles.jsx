@@ -12,7 +12,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import TextField from '@mui/material/TextField';
 import Select from '@mui/material/Select';
 // import InputAdornment from '@mui/material/InputAdornment';
-import Grid from '@mui/material/Unstable_Grid2';
+import Grid from '@mui/material/Grid';
 import ProfileChart from '../../components/chart/ProfileChart';
 import { Profile } from '../../models/profile';
 
@@ -139,9 +139,10 @@ export default function Profiles() {
                                 value={element.value}
                                 onChange={(event) => handleSelectChange(event, element.id)}
                               >
-                                <option value="1">Option1</option>
-                                <option value="2">Option2</option>
-                                <option value="3">Option3</option>
+                                <option value="1">Preinfusion</option>
+                                <option value="2">Soak</option>
+                                <option value="3">Flow</option>
+                                <option value="4">Pressure</option>
                               </Select>
                             </Grid>
                           );

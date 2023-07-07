@@ -38,6 +38,12 @@
 #define BOILER_FILL_START_TIME  3000UL // Boiler fill start time - 3 sec since system init.
 #define BOILER_FILL_TIMEOUT     8000UL // Boiler fill timeout - 8sec since system init.
 #define BOILER_FILL_SKIP_TEMP   85.f // Boiler fill skip temperature threshold
+#ifdef HAVE_GAGGIA_V2
+    #define SYS_PRESSURE_IDLE  6.0f // System pressure threshold at idle
+#else
+    #define SYS_PRESSURE_IDLE  0.7f // System pressure threshold at idle
+#endif
+#define MIN_WATER_LVL           10u // Min allowable tank water lvl
 
 enum class OPERATION_MODES {
   OPMODE_straight9Bar,
@@ -79,7 +85,6 @@ float preheatPower = 0.0f;
 #endif
 //scales vars
 Measurements weightMeasurements(4);
-bool tareDone         = false;
 
 // brew detection vars
 bool brewActive = false;
@@ -93,7 +98,7 @@ bool homeScreenScalesEnabled = false;
 float previousSmoothedPressure;
 float previousSmoothedPumpFlow;
 
-static void systemHealthCheck(float pressureThreshold);
+static void sysHealthCheck(float pressureThreshold);
 #ifdef HAVE_PID
 
 HardwareTimer* _timerP;
@@ -101,76 +106,16 @@ uint8_t _timerChannelP;
 uint16_t _timerPeriodP;
 volatile unsigned long onTime = 0;
 volatile unsigned long offTime = 1000;
-//0*(0.0032137+0.0032137*z
-//-0.9996429+z
-//400
-//0.0056232 +0.0056232z  
-//   ---------------------  
-//       -0.9993752 +z   
 
-//gain 10 t 700
-//0.0017854 +0.0017854z  
-//   ---------------------  
-//       -0.9996429 +z    
-
-
-// gain 12 t 700
-//0.0021425 +0.0021425z  
-//   ---------------------  
-//       -0.9996429 +z      
-
-//gain 12 t 500
-// 0.0029993 +0.0029993z  
-//   ---------------------  
-//       -0.9995001 +z    
-
-//gain 12 t 800
-// 0.0018747 +0.0018747z  
-//   ---------------------  
-//       -0.9996875 +z     
-
-//gain 11 t 800 
-//0.0017185 +0.0017185z  
-//   ---------------------  
-//       -0.9996875 +z   
-//GAIN 11 T 850
-//0.0016174 +0.0016174z  
-//   ---------------------  
-//       -0.9997059 +z     
-//gain 11 T 950
-//0.0014472 +0.0014472z  
-//  ---------------------  
-//       -0.9997369 +z   
-
-//gain 12 T 950
-//0.0015787+0.0015787*z 
-//  ---------------------  
-//       -0.9997369 +z   
-
-uint16_t task=0;
 uint32_t taskmillis=0;
 
-//const float a1=0.0032137,a2=0.0032137,b1=-0.9996429;
-//const float a1=0.0056232f ,a2=0.0056232f,b1=-0.9993752f;
-//const float a1=0.0017854 ,a2=0.0017854f,b1=-0.9996429f;
-//const float a1=0.0021425f ,a2=0.0021425f,b1=-0.9996429f;
-//const float a1=0.0029993f ,a2=0.0029993f,b1=-0.9995001f;
-//const float a1=0.0018747f ,a2=0.0018747f,b1=-0.9996875f;
-//const float a1=0.0017185f ,a2=0.0017185f,b1=-0.9996875f;
-//const float a1=0.0016174f ,a2=0.0016174f,b1=-0.9997059f;
-//const float a1=(GAIN*GET_KTYPE_READ_EVERY)/(TIMECONST*2000.0f);
-//const float a2=(GAIN*GET_KTYPE_READ_EVERY)/(TIMECONST*2000.0f);
-//const float b1=-(1.0f-GET_KTYPE_READ_EVERY/(1000*TIMECONST));
-//const float a1=GAIN*(1.0f - exp(-GET_KTYPE_READ_EVERY/(1000.0f*TIMECONST)))/2.0f;
-//const float a2=a1;
-//const float b1=-exp(-GET_KTYPE_READ_EVERY/(1000.0f*TIMECONST));
 
 //const float Gain = 12.5f;
 //const float Gain = 6.f;
 //const float TimeConstant = 750.0f; //Boiler Time Constant
 
 const float deadTime = 20000.0f; // Heater dead time ms
-const uint32_t sampleTime = 250; // Sample time 
+//const uint32_t sampleTime = 250; // Sample time 
 //const float kp=18.0f,ki=0.005f,kd=0.0f;
 //const float kp=35.0f,ki=0.02f,kd=0.000f;
 const float kp=40.0f,ki=0.0002f,kd=0.000f;
@@ -179,9 +124,9 @@ float pidInput,pidOutput,pidSetpoint;
 //uint32_t PIDlastMillis = 0;
 uint32_t steadyState;
 //calculated time and gain constant 
-const float TimeConstant = 3200.0f; //Boiler Time Constant
+const float TimeConstant = 3500.0f; //Boiler Time Constant
 //calculated gain around 30-32
-const float Gain = 32.0f;
+const float Gain = 31.5f;
 
 #endif
 

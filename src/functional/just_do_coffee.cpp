@@ -136,7 +136,6 @@ void pulseHeaters(const uint32_t pulseLength, const int factor_1, const int fact
 //#############################################################################################
 //################################____STEAM_POWER_CONTROL____##################################
 //#############################################################################################
-
 void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
   currentState.steamSwitchState ? lcdTargetState((int)HEATING::MODE_steam) : lcdTargetState((int)HEATING::MODE_brew); // setting the steam/hot water target temp
   // steam temp control, needs to be aggressive to keep steam pressure acceptable
@@ -168,7 +167,7 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
     if ( runningCfg.dreamSteamEnabled &&  currentState.smoothedPressure < activeSteamPressure_) {
     #else
     if (currentState.smoothedPressure < activeSteamPressure_) {
-    #endif    
+    #endif
       setPumpToRawValue(3);
     } else {
       setPumpOff();
@@ -196,7 +195,7 @@ void hotWaterMode(const SensorState &currentState) {
   void predictivePower(const SensorState& currentState, float delta, const uint32_t pulseLength) {
   // https://www.engineeringtoolbox.com/water-flow-rates-heating-systems-d_659.html
   // h - heater power for 1 ml/s
-  // h(kW) = 1*4.2*(100-25) == 315W for 1ml/s 
+  // h(kW) = 1ml/s*4.2*(100-25) == 315W for 1ml/s 
   // Gaggia Classics V2 boiler heater is 900W
   // Gaggia Classics V1 and V3 boiler heater is approx 1200W
 #ifdef HAVE_GAGGIA_V2

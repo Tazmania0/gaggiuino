@@ -3,12 +3,30 @@
 #include "pindef.h"
 #include "log.h"
 #include <Arduino.h>
-#include "../peripherals/led.h"
 
 EasyNex myNex(USART_LCD);
 volatile NextionPage lcdCurrentPageId;
 volatile NextionPage lcdLastCurrentPageId;
-LED ledCtrl;
+
+// decode/encode bit packing.
+// format is 000000sd rrrrrrrr gggggggg bbbbbbbb, where s = state, d = disco, r/g/b = colors
+void lcdDecodeLedSettings(uint32_t code, bool &state, bool &disco, uint8_t &r, uint8_t &g, uint8_t &b) {
+  state = (code & 0x02000000);
+  disco = (code & 0x01000000);
+  r     = (code & 0x00FF0000) >> 16;
+  g     = (code & 0x0000FF00) >> 8;
+  b     = (code & 0x000000FF);
+}
+
+uint32_t lcdEncodeLedSettings(bool state, bool disco, uint8_t r, uint8_t g, uint8_t b) {
+  uint32_t code;
+  code = state ? 0x01 : 0x00;
+  code = (code << 1) | (disco ? 0x01 : 0x00);
+  code = (code << 8) | (r & 0xFF);
+  code = (code << 8) | (g & 0xFF);
+  code = (code << 8) | (b & 0xFF);
+  return code;
+}
 
 void lcdInit(void) {
   myNex.begin(115200);
@@ -42,7 +60,6 @@ bool lcdCheckSerialInit(const char* expectedOutput, size_t expectedLen) {
   // Serial output matches expected output
   return true;
 }
-
 
 void lcdListen(void) {
   myNex.NextionListen();
@@ -141,8 +158,6 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues) {
 
 // This is never called again after boot
 void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
-  // bool profileType = false;
-
   // Profile names for all buttons
   myNex.writeStr("home.qPf1.txt", eepromCurrentValues.profiles[0].name);
   myNex.writeStr("home.qPf2.txt", eepromCurrentValues.profiles[1].name);
@@ -176,7 +191,15 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeNum("warmupState", eepromCurrentValues.warmupState);
 
   // Led
-  myNex.writeNum("ledOn", eepromCurrentValues.ledState);
+  myNex.writeNum("ledNum",
+    lcdEncodeLedSettings(
+      eepromCurrentValues.ledState,
+      eepromCurrentValues.ledDisco,
+      eepromCurrentValues.ledR,
+      eepromCurrentValues.ledG,
+      eepromCurrentValues.ledB
+    )
+  );
 
   lcdUploadProfile(eepromCurrentValues);
 }
@@ -415,10 +438,11 @@ void lcdFetchSystem(eepromValues_t &settings) {
 
 void lcdFetchLed(eepromValues_t &settings) {
   // Led Settings
-  settings.ledState                       = myNex.readNumber("ledOn");
+  uint32_t ledNum = myNex.readNumber("ledNum");
+  lcdDecodeLedSettings(ledNum, settings.ledState, settings.ledDisco, settings.ledR, settings.ledG, settings.ledB);
 }
 
-void lcdFetchPage(eepromValues_t &settings, NextionPage page, const SystemState &sys,int targetProfile) {
+void lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile) {
   switch (page) {
     case NextionPage::BrewMore:
       lcdFetchBrewSettings(settings);
@@ -580,44 +604,6 @@ void lcdSetBrewTimer(int seconds) {
 
 void lcdWarmupStateStop(void) {
   myNex.writeNum("warmupState", 0);
-}
-
-void lcdSetLedColour(eepromValues_t& settings) {
-  if (!settings.ledState) return; // skipping the whole shabang if led state == off
-
-  uint16_t colourCode = 0;
-  uint8_t colourID = 0;
-
-  // Handling active colour customisations
-  if (lcdCurrentPageId == NextionPage::Led) {
-    colourCode = myNex.readNumber("ledNum"); // reading the slider colour code
-    // extracting the slider id
-    if (colourCode > 510) colourID = 3;
-    else if (colourCode > 255) colourID = 2;
-    else colourID = 1;
-  }
-
-  // Set the colour
-  switch (colourID) {
-    case 0:
-      ledCtrl.setColor(settings.ledR,settings.ledG,settings.ledB);
-      break;
-    case 1:
-      settings.ledR = colourCode;
-      ledCtrl.setRed(settings.ledR);
-      break;
-    case 2:
-      settings.ledG = colourCode - 255;;
-      ledCtrl.setGreen(settings.ledG);
-      break;
-    case 3:
-      settings.ledB = colourCode - 510;
-      ledCtrl.setBlue(settings.ledB);
-      break;
-    default:
-      ledCtrl.setColor(settings.ledR,settings.ledG,settings.ledB);
-      break;
-    }
 }
 
 void trigger1(void) { lcdSaveSettingsTrigger(); }

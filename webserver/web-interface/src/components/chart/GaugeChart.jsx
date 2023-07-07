@@ -1,4 +1,3 @@
-import React from 'react';
 import { Doughnut } from 'react-chartjs-2';
 import PropTypes from 'prop-types';
 import {
@@ -17,6 +16,7 @@ function GaugeChart({
   primaryColor,
   unit,
   title,
+  maintainAspectRatio = false,
 }) {
   const theme = useTheme();
 
@@ -24,7 +24,8 @@ function GaugeChart({
     cutout: '90%',
     borderWidth: 0,
     responsive: true,
-    maintainAspectRatio: false,
+    updateMode: 'resize',
+    maintainAspectRatio: {maintainAspectRatio},
     plugins: {
       center: {
         text: value.toFixed(1) + unit,

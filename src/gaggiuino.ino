@@ -6,7 +6,7 @@
 #include "gaggiuino.h"
 
 SimpleKalmanFilter smoothPressure(0.6f, 0.6f, 0.1f);
-SimpleKalmanFilter smoothPumpFlow(1.f, 1.f, 0.04f);
+SimpleKalmanFilter smoothPumpFlow(0.1f, 0.1f, 0.01f);
 SimpleKalmanFilter smoothScalesFlow(0.5f, 0.5f, 0.01f);
 SimpleKalmanFilter smoothConsideredFlow(0.1f, 0.1f, 0.1f);
 SimpleKalmanFilter smoothTemperture(2.0f,1.0f,0.3f);
@@ -29,41 +29,13 @@ SystemState systemState;
 LED led;
 TOF tof;
 
-bool heating=false;
+
 #ifdef HAVE_PID
 #include "functional/smithp.h"
-#include "sTune.h"
 
-//#define SHORT
-uint32_t settleTimeSec = 180;
-#ifdef SHORT
-uint32_t testTimeSec = 700u;
-
-const uint16_t samples = 2*testTimeSec;
-const float inputSpan = 500;
-const float outputSpan = 2500.f;
-float outputStart = 0.0f;
-float outputStep = 0.06f*outputSpan;
-#else
-uint32_t testTimeSec = 5000u;
-
-const uint16_t samples = 12000u;
-const float inputSpan = 500;
-const float outputSpan = 2500.f;
-float outputStart = 0.0f;
-float outputStep =  0.04f*outputSpan;
-#endif
-float tempLimit = 100.0f;
-float StuneInput, StuneOutput;
-#ifdef SHORT
-sTune tuner = sTune(&StuneInput, &StuneOutput, tuner.ZN_PI, tuner.directIP, tuner.printOFF);
-#else
-sTune tuner = sTune(&StuneInput, &StuneOutput, tuner.ZN_PI, tuner.direct5T, tuner.printOFF);
-#endif
-//uint16_t task;
 //SmithPredictor(float, float, float, float,  uint32_t,float*, float*, float*,  float, float, float, QuickPID::Action);  
 //SmithPredictor heaterControl(a1,a2,b1,deadTime,sampleTime,&pidInput,&pidOutput,&pidSetpoint,kp,ki,kd,(QuickPID::Action)0);
-SmithPredictor heaterControl(Gain,TimeConstant,deadTime,sampleTime,&pidInput,&pidOutput,&pidSetpoint,kp,ki,kd,(QuickPID::Action)0);
+SmithPredictor heaterControl(Gain,TimeConstant,deadTime,GET_KTYPE_READ_EVERY,&pidInput,&pidOutput,&pidSetpoint,kp,ki,kd,(QuickPID::Action)0);
 #endif
 
 void setup(void) {
@@ -101,7 +73,7 @@ void setup(void) {
 
   // Initialize LED
   led.begin();
-  led.setColor(0, 0, 0); // WHITE
+  led.setColor(9u, 0u, 9u); // WHITE
   // Init the tof sensor
   tof.init(currentState);
   //tof.init
@@ -135,140 +107,21 @@ void setup(void) {
   LOG_INFO("Setup sequence finished");
 
   // Change LED colour on setup exit.
-  //led.heaterState(heating,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
-  led.setColor(runningCfg.ledR,runningCfg.ledG,runningCfg.ledB); // 64171
+  led.setColor(9u, 0u, 9u); // 64171
 
 #ifdef HAVE_PID
   heaterControl.SetOutputLimits(0,100);
   heaterControl.SetSampleTime(250);
   heaterControl.SetMode((uint8_t)0);
   sensorsReadTemperature();
-sensorReadSwitches();
-  if (currentState.brewSwitchState&&currentState.steamSwitchState)
-  {
-for(uint8_t i=0; i<50;i++)
-{ 
- sensorsReadTemperature();
-  
- lcdSetTemperature(currentState.smootedTemperature);
- //lcdSetTemperatureDecimal(currentState.smootedTemperature);
+  sensorReadSwitches();
+ /*
  
-//  lcdRefresh();
-  delay(250);
-  }
-  }
-  
-
-
-
-//sTune tuner = sTune(&StuneInput, &StuneOutput, tuner.ZN_PID, tuner.directIP, tuner.printALL);
- StuneOutput = 0;
-  tuner.Configure(inputSpan, outputSpan, outputStart, outputStep, testTimeSec, settleTimeSec, samples);
-  tuner.SetEmergencyStop(tempLimit);
-sensorReadSwitches();
-delay(50);
-float dt,gain,tau,kp,ki,kd,pvMax;
-uint8_t done = 0;
-  //  float softPwm(const uint8_t relayPin, float input, float output, float setpoint = 0, uint32_t windowSize = 1000, uint8_t debounce = 0);
-if (currentState.brewSwitchState&&currentState.steamSwitchState&&(currentState.smootedTemperature>35.0f))
-{
-   setPumpFullOn();
-
-  while (currentState.smootedTemperature>35.0f)
-  { lcdSetTemperature(currentState.smootedTemperature);
-  //lcdSetTemperatureDecimal(currentState.smootedTemperature);
-  updateStartupTimer();
-  lcdRefresh();
-
-  sensorsReadTemperature(); delay(1000);
-  }
-  setPumpOff();
-  lcdShowPopup("Delay 30s");
-  delay(30000);
-}
-sensorReadSwitches();
-while(currentState.brewSwitchState&&currentState.steamSwitchState)
-{
-if (digitalRead(relayPin))
-led.setColor(255,0,0);
-else led.setColor(0,0,0);
-tuner.softPwm(relayPin,StuneInput,StuneOutput,0,outputSpan,0);
-if(done) digitalWrite(relayPin,LOW);
-  switch (tuner.Run()) {
-    case tuner.sample: // active once per sample during test
-      if(((millis()/1000)%10)==0)
-      {
-      // lcdShowPopupFloat("Temp=",currentState.smootedTemperature);
-       //lcdShowPopupFloat("outut=",StuneOutput);
-        lcdShowPopupFloat("PMax=",tuner.GetpvMax());
-       
-      }
-       if(((millis()/1000)%3)==0)
-      {
-     // lcdSetTemperatureDecimal((currentState.smootedTemperature-(uint16_t)currentState.smootedTemperature)*10u);
-   //   lcdSetTemperature(currentState.waterTemperature);
-     
-      updateStartupTimer();
-     lcdRefresh();
-      }
-        sensorsReadTemperature();
-        sensorReadSwitches();
-      StuneInput = currentState.smootedTemperature; // get degC (using 3.3v AREF)
-      break;
-
-    case tuner.tunings: // active just once when sTune is done
-     done=1;
-         StuneOutput = 0;
-         tuner.GetAutoTunings(&kp,&ki,&kd);
-         pvMax=tuner.GetpvMax();
-
-      /*
-      tuner.SetTuningMethod(tuner.TuningMethod::DampedOsc_PID);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::NoOvershoot_PID);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::CohenCoon_PID);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::Mixed_PID);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::ZN_PI);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::DampedOsc_PI);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::NoOvershoot_PI);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::CohenCoon_PI);
-      tuner.printTunings();
-      tuner.SetTuningMethod(tuner.TuningMethod::Mixed_PI);
-      tuner.printTunings();
-      */
-      break;
-
-  }
-  if (done)
+  if (currentState.brewSwitchState && currentState.steamSwitchState)
   {
-     lcdShowPopup("Tuner");
-
-      delay(2200);
-
-      lcdShowPopupFloat("Dead Time=", tuner.GetDeadTime());
-      delay(2200);
-      lcdShowPopupFloat("Gain=", tuner.GetProcessGain());
-       delay(2200);
-      lcdShowPopupFloat("Tau=", tuner.GetTau());
-      delay(2200);
-      lcdShowPopupFloat("KP=", kp);
-      delay(2200);
-       lcdShowPopupFloat("Ki=", ki);
-      delay(2200);
-       lcdShowPopupFloat("Kd=", kd);
-      delay(2200);
-       lcdShowPopupFloat("pvMax=", pvMax);
-      delay(2200);
-
   }
-}
 
+  */
 //init pid timer
   PidTimer();
   #endif
@@ -295,20 +148,12 @@ void loop(void) {
   dutyUpdate();  
  // modelAdjust();  
   #endif
-  /*  if (heating)
-    led.setColor(255, 0, 0); // RED
-  else 
-    led.setColor(255, 87, 95); // 64171
-*/
 
   
 //https://www.rapidtables.com/web/color/RGB_Color.html
   espCommsSendSensorData(currentState);
- #if defined HAVE_GAGGIA_V2
-  systemHealthCheck(6.0f);
-#else
-  systemHealthCheck(0.7f);
-#endif
+  sysHealthCheck(SYS_PRESSURE_IDLE);
+
 }
 
 //##############################################################################################################################
@@ -358,28 +203,27 @@ static void sensorsReadTemperature(void) {
 
 static void sensorsReadWeight(void) {
   uint32_t elapsedTime = millis() - scalesTimer;
+
+  if (elapsedTime > GET_SCALES_READ_EVERY) {
   currentState.scalesPresent = scalesIsPresent();
-  if (currentState.scalesPresent && elapsedTime > GET_SCALES_READ_EVERY) {
-    if(!tareDone) {
-      scalesTare(); //Tare at the start of any weighing cycle
-      if (!nonBrewModeActive && (fabsf(scalesGetWeight().value) > 0.3f)) {
-        tareDone = false;
+    if (currentState.scalesPresent) {
+      if (currentState.tarePending) {
+        scalesTare();
+        weightMeasurements.clear();
+        weightMeasurements.add(scalesGetWeight());
+        currentState.tarePending = false;
     }
       else {
-        weightMeasurements.clear();
-        tareDone = true;
+        weightMeasurements.add(scalesGetWeight());
       }
-    }
-
-    weightMeasurements.add(scalesGetWeight());
     currentState.weight = weightMeasurements.latest().value;
 
     if (brewActive) {
-      currentState.shotWeight = tareDone ? currentState.weight : 0.f;
+        currentState.shotWeight = currentState.tarePending ? 0.f : currentState.weight;
       currentState.weightFlow = fmax(0.f, weightMeasurements.measurementChange().changeSpeed());
       currentState.smoothedWeightFlow = smoothScalesFlow.updateEstimate(currentState.weightFlow);
     }
-
+    }
     scalesTimer = millis();
   }
 }
@@ -415,7 +259,7 @@ static void calculateWeightAndFlow(void) {
 
   if (brewActive) {
     // Marking for tare in case smth has gone wrong and it has exited tare already.
-    if (currentState.weight < -0.3f) tareDone = false;
+    if (currentState.weight < -.3f) currentState.tarePending = true;
 
     if (elapsedTime > REFRESH_FLOW_EVERY) {
       flowTimer = millis();
@@ -435,11 +279,11 @@ static void calculateWeightAndFlow(void) {
         if ((ACTIVE_PROFILE(runningCfg).mfProfileState || ACTIVE_PROFILE(runningCfg).tpType) && currentState.pressureChangeSpeed > 0.15f) {
           if ((currentState.smoothedPressure < ACTIVE_PROFILE(runningCfg).mfProfileStart * 0.9f) 
           || (currentState.smoothedPressure < ACTIVE_PROFILE(runningCfg).tfProfileStart * 0.9f)) {
-            actualFlow *= 0.6f;
+            actualFlow *= 0.3f;
           }
         }
         currentState.consideredFlow = smoothConsideredFlow.updateEstimate(actualFlow);
-        currentState.shotWeight = scalesIsPresent() ? currentState.shotWeight : currentState.shotWeight + actualFlow;
+        currentState.shotWeight = currentState.scalesPresent ? currentState.shotWeight : currentState.shotWeight + actualFlow;
       }
       currentState.waterPumped += consideredFlow;
     }
@@ -450,17 +294,27 @@ static void calculateWeightAndFlow(void) {
   }
 }
 
+// return the reading in mm of the tank water level.
+static void readTankWaterLevel(void) {
+  if (lcdCurrentPageId == NextionPage::Home) {
+    // static uint32_t tof_timeout = millis();
+    // if (millis() >= tof_timeout) {
+    currentState.waterLvl = tof.readLvl();
+      // tof_timeout = millis() + 500;
+    // }
+  }
+}
+
 //##############################################################################################################################
 //############################################______PAGE_CHANGE_VALUES_REFRESH_____#############################################
 //##############################################################################################################################
 static void pageValuesRefresh() {
-  if (lcdLastCurrentPageId == NextionPage::KeyboardNumeric) {
     // Read the page we're landing in: leaving keyboard page means a value could've changed in it
-    lcdFetchPage(runningCfg, lcdCurrentPageId, systemState, runningCfg.activeProfile);
-  } else {
-    // Read the page we left, as it could've been changed in place (e.g. boolean toggles)
-    lcdFetchPage(runningCfg, lcdLastCurrentPageId, systemState, runningCfg.activeProfile);
-  }
+  if (lcdLastCurrentPageId == NextionPage::KeyboardNumeric) lcdFetchPage(runningCfg, lcdCurrentPageId, runningCfg.activeProfile);
+  // Or maybe it's a page that needs constant polling
+  else if (lcdLastCurrentPageId == NextionPage::Led) lcdFetchPage(runningCfg, lcdCurrentPageId, runningCfg.activeProfile);
+  // Finally read the page we left, as it could've been changed in place (e.g. boolean toggles)
+  else lcdFetchPage(runningCfg, lcdLastCurrentPageId, runningCfg.activeProfile);
 
   homeScreenScalesEnabled = lcdGetHomeScreenScalesEnabled();
   // MODE_SELECT should always be LAST
@@ -563,10 +417,10 @@ static void lcdRefresh(void) {
     {
     case NextionPage::Home:
     case NextionPage::BrewManual: 
-      lcdSetHeater(heating?64171:2016,lcdCurrentPageId); //heating 64171, not heating 2016 (green)
+      lcdSetHeater(systemState.heaterState?64171:2016,lcdCurrentPageId); //heating 64171, not heating 2016 (green)
       break;
     case NextionPage::BrewGraph:
-      lcdSetHeater(heating?63488:2016,lcdCurrentPageId); //heating 63488, not heating 2016 (green) 
+      lcdSetHeater(systemState.heaterState?63488:2016,lcdCurrentPageId); //heating 63488, not heating 2016 (green) 
     break; 
     default:
       break;
@@ -590,12 +444,10 @@ static void lcdRefresh(void) {
         // temp decimal handling
         tempDecimal = (currentState.waterTemperature - (uint16_t)currentState.waterTemperature) * 10;
         lcdSetTemperatureDecimal(tempDecimal);
-
         // If the weight output is a negative value lower than -0.8 you might want to tare again before extraction starts.
         if (currentState.shotWeight) lcdSetWeight(currentState.shotWeight > -0.8f ? currentState.shotWeight : -0.9f);
-
         /*LCD flow output*/
-        lcdSetFlow(fmaxf(currentState.consideredFlow * 100.f, currentState.smoothedPumpFlow * 10.f));
+        lcdSetFlow( currentState.smoothedPumpFlow * 10.f);
         break;
       default:
         break; // don't push needless data on other pages
@@ -642,7 +494,7 @@ void lcdSaveSettingsTrigger(void) {
   LOG_VERBOSE("Saving values to EEPROM");
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
-  lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, systemState, runningCfg.activeProfile);
+  lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, runningCfg.activeProfile);
   tryEepromWrite(eepromCurrentValues);
 }
 
@@ -666,7 +518,7 @@ void lcdLoadDefaultProfileTrigger(void) {
 
 void lcdScalesTareTrigger(void) {
   LOG_VERBOSE("Tare scales");
-  if (scalesIsPresent()) scalesTare();
+  if (currentState.scalesPresent) currentState.tarePending = true;
 }
 
 void lcdHomeScreenScalesTrigger(void) {
@@ -676,12 +528,13 @@ void lcdHomeScreenScalesTrigger(void) {
 
 void lcdBrewGraphScalesTareTrigger(void) {
   LOG_VERBOSE("Predictive scales tare action completed!");
-  if (!scalesIsPresent()) {
-    if (currentState.shotWeight > 0.f) {
+  if (currentState.scalesPresent) {
+    currentState.tarePending = true;
+  }
+  else {
       currentState.shotWeight = 0.f;
       predictiveWeight.setIsForceStarted(true);
-    } else predictiveWeight.setIsForceStarted(true);
-  } else scalesTare();
+}
 }
 
 void lcdRefreshElementsTrigger(void) {
@@ -959,18 +812,12 @@ static void manualFlowControl(void) {
 //#############################################################################################
 
 static void brewDetect(void) {
-  // Do not allow brew detection while system hasn't finished it's startup procedures.
-  if (!systemState.startupInitFinished) {
-    return;
-  }
-  // If there's not enough water in the tank
-  if (currentState.waterLvl < 10) {
-    lcdShowPopup("Fill the water tank!");
+  // Do not allow brew detection while system reports not ready.
+  if (!sysReadinessCheck()) {
     return;
   }
 
   static bool paramsReset = true;
-
   if (currentState.brewSwitchState) {
     if(!paramsReset) {
       lcdWakeUp();
@@ -1037,7 +884,7 @@ static void brewDetect(void) {
 }
 
 static void brewParamsReset(void) {
-  tareDone                 = false;
+  currentState.tarePending = true;
   currentState.shotWeight  = 0.f;
   currentState.pumpFlow    = 0.f;
   currentState.weight      = 0.f;
@@ -1051,7 +898,23 @@ static void brewParamsReset(void) {
   phaseProfiler.reset();
 }
 
-static inline void systemHealthCheck(float pressureThreshold) {
+static bool sysReadinessCheck(void) {
+  // Startup procedures not finished
+  if (!systemState.startupInitFinished) {
+    return false;
+  }
+  // If there's not enough water in the tank
+  if ((lcdCurrentPageId != NextionPage::BrewGraph || lcdCurrentPageId != NextionPage::BrewManual)
+  && currentState.waterLvl < MIN_WATER_LVL)
+  {
+    lcdShowPopup("Fill the water tank!");
+    return false;
+  }
+
+  return true;
+}
+
+static inline void sysHealthCheck(float pressureThreshold) {
   //Reloading the watchdog timer, if this function fails to run MCU is rebooted
   watchdogReload();
 
@@ -1249,40 +1112,36 @@ static void cpsInit(eepromValues_t &eepromValues) {
   }
 }
 
-// return the reading in mm of the tank water level.
-static void readTankWaterLevel(void) {
-  currentState.waterLvl = tof.readLvl(currentState);
-  }
-
 static void doLed(void) {
-  if (brewActive) {
+  if (runningCfg.ledDisco && brewActive) {
     switch(lcdCurrentPageId) {
       case NextionPage::BrewGraph:
       case NextionPage::BrewManual:
-        //led.setDisco(15u);
-        led.heaterState(heating,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
+		//led.setDisco(led.CLASSIC);
+        led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
         break;
       case NextionPage::Flush:
-        led.setDisco(100u);
+        led.setDisco(led.STROBE);
         break;
       case NextionPage::Descale:
-        led.setDisco(500u);
+        led.setDisco(led.DESCALE);
         break;
       default:
        // led.setColor(0, 0, 0);
-       led.heaterState(heating,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
+       led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
         break;
     }
   } else {
     switch(lcdCurrentPageId) {
       case NextionPage::Led:
-        lcdSetLedColour(runningCfg);
-        break;
-      case NextionPage::Home:
-      default:
+        static uint32_t timer = millis();
+        if (millis() > timer) {
+          timer = millis() + 100u;
+          lcdFetchLed(runningCfg);
+        }
+      default: // intentionally fall through
        // led.setColor(runningCfg.ledR, runningCfg.ledG, runningCfg.ledB);
-        led.heaterState(heating,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
-        break;
+        led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
   }
 }
 }
@@ -1306,20 +1165,10 @@ void lcdShowPopupFloat(const char *msg,float val) {
 #ifdef HAVE_PID
 static void dutyUpdate()
 { 
-  /*      void heaterBeat()
-          static byte heaterState = LOW;
-          static unsigned long lastSwitchTime = 0;
-
-          static unsigned long onTime = 0;
-          static unsigned long offTime = 2*runningCfg.hpwr;
-
-          unsigned long currentTime = millis();
-  // void heaterBeat()        
-  */ 
           float pidOutputCorrected = 0.f;
 
           if (heaterControl.Compute())
-          { task++;
+          { 
            pidOutputCorrected=pidOutput;
 #ifdef BREW_PREHEAT_1
            pidOutputCorrected = constrain(pidOutputCorrected+preheatPower,0,100);    
@@ -1328,17 +1177,20 @@ static void dutyUpdate()
 // float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
 //  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;  
 
-    if(brewActive&&!nonBrewModeActive&&(((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.smootedTemperature))) 
+    if(brewActive&&!nonBrewModeActive&&(((ACTIVE_PROFILE(runningCfg).setpoint+3.0f)>=currentState.smootedTemperature))) 
     { //profile.globalStopConditions.time
 #ifdef HAVE_GAGGIA_V2       
-            const float powerfactor = (100.0f * 320.0f) / 900.0f; // 10 times maps power 0-100 315 go to 400
+            const float powerfactor = (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400
         //  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor
 #else
             const float powerfactor = (100.0f * 315.0f) / 1200.0f;                           // 10 times maps power 0-100
             const float tempFactor = 30.0f * (100.0f - ((99.0f * 100.0f + 25.0f) / 100.0f)); // 1ml water with temperature 25C drops boiler temperature by tempFactor
 #endif
             // pidOutput=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
-            pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.1f) * powerfactor + pidOutput), 0, 100);
+           
+              float tempFactor = mapRange(ACTIVE_PROFILE(runningCfg).setpoint-currentState.smootedTemperature,-5.0f ,3.0f, 100.0f,-50.0f,0,TransitionCurve::EASE_OUT);  
+              pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
+   
    }
 #endif // PREDICTIVE_POWER
 /*
@@ -1357,20 +1209,7 @@ char tmp[25];
             onTime = (pidOutputCorrected * runningCfg.hpwr) / 100;
             offTime = runningCfg.hpwr - onTime;
           } 
-/*
-          if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
-          {
-            lastSwitchTime = currentTime;
-            heaterState = LOW;
-            setBoilerOff();
-          }
-          if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
-          {
-            lastSwitchTime = currentTime;
-            heaterState = HIGH;
-            setBoilerOn();
-          }
-*/         
+
 }
 void PidTimer()
 {
@@ -1411,6 +1250,7 @@ void heaterBeat()
           }
           interrupts();
 }
+/*
 void modelAdjust()
 { static bool AdjustCancel;
   if (AdjustCancel) return; 
@@ -1432,4 +1272,5 @@ void modelAdjust()
     steadyState=millis()+30000;
   }
 }
+*/
 #endif

@@ -5,7 +5,8 @@
 #include "pindef.h"
 #include "peripherals.h"
 #include <Arduino.h>
-extern bool heating;
+#include "system_state.h"
+extern SystemState systemState;
 static inline void pinInit(void) {
   #if defined(LEGO_VALVE_RELAY)
     pinMode(valvePin, OUTPUT_OPEN_DRAIN);
@@ -21,17 +22,19 @@ static inline void pinInit(void) {
   #endif
   pinMode(brewPin,  INPUT_PULLUP);
   pinMode(steamPin, INPUT_PULLUP);
+  #ifdef waterPin
   pinMode(waterPin, INPUT_PULLUP);
+  #endif
 }
 
 // Actuating the heater element
 static inline void setBoilerOn(void) {
-  heating=true;
+  systemState.heaterState = HIGH;
   digitalWrite(relayPin, HIGH);  // boilerPin -> HIGH
 }
 
 static inline void setBoilerOff(void) {
-  heating=false;
+  systemState.heaterState = LOW;
   digitalWrite(relayPin, LOW);  // boilerPin -> LOW
 }
 
@@ -61,7 +64,7 @@ static inline void setSteamBoilerRelayOff(void) {
 
 //Function to get the state of the brew switch button
 //returns true or false based on the read P(power) value
-static inline bool brewState(void) {  //Monitors the current flowing through the ACS712 circuit and returns a value depending on the power value (P) the system draws
+static inline bool brewState(void) {
   return digitalRead(brewPin) == LOW; // pin will be low when switch is ON.
 }
 
@@ -72,7 +75,11 @@ static inline bool steamState(void) {
 }
 
 static inline bool waterPinState(void) {
+  #ifdef waterPin
   return digitalRead(waterPin) == LOW; // pin will be low when switch is ON.
+  #else
+  return false;
+  #endif
 }
 
 static inline void openValve(void) {
