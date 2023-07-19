@@ -26,6 +26,9 @@ eepromValues_t runningCfg;
 
 SystemState systemState;
 
+#include "functional/powerProfile.h"
+PowerProfile powerprofile(20);
+
 LED led;
 TOF tof;
 
@@ -126,8 +129,6 @@ void setup(void) {
   PidTimer();
   #endif
   iwdcInit();
-  
-
 }
 
 //##############################################################################################################################
@@ -144,6 +145,11 @@ void loop(void) {
   brewDetect();
   modeSelect();
   lcdRefresh();
+  if(brewActive)
+  {
+    powerprofile.update(currentState.smoothedPumpFlow);
+  } 
+
   #ifdef HAVE_PID
   dutyUpdate();  
  // modelAdjust();  
@@ -776,6 +782,8 @@ static void profiling(void) {
       setPumpOff();
       closeValve();
       brewActive = false;
+      powerprofile.brewStop();
+
     } else if (currentPhase.getType() == PHASE_TYPE::PHASE_TYPE_PRESSURE) {
       float newBarValue = currentPhase.getTarget();
       float flowRestriction =  currentPhase.getRestriction();
@@ -842,8 +850,8 @@ static void brewDetect(void) {
     #ifdef BREW_PREHEAT_1
     if (((OPERATION_MODES::OPMODE_descale!=selectedOperationalMode)||(OPERATION_MODES::OPMODE_flush!=selectedOperationalMode))
           &&(millis() < brewpreheatTimer)&&((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.smootedTemperature)){
-      preheatPower=25.0f;
- 
+      //preheatPower=25.0f;
+      preheatPower=38*powerprofile.getFlow();
     //  lcdShowPopupNumber("Mode:",(uint16_t)selectedOperationalMode );
       int PreheatSec = (int) (brewpreheatTimer-millis())/1000;
       if ((PreheatSec>=2)&&(PreheatSec%2==0))
@@ -862,6 +870,7 @@ static void brewDetect(void) {
     brewpreheatTimer=0;
     #endif  
       brewParamsReset();
+      powerprofile.brewStart();
       paramsReset = true;
       brewActive = true;
 
@@ -875,6 +884,12 @@ static void brewDetect(void) {
     brewpreheatTimer=0;
     #endif
     brewActive = false;
+    if(currentState.waterPumped > 20.f)
+    {
+      powerprofile.brewStop();
+    } else 
+    powerprofile.resetIndex();
+
     currentState.pumpClicks = getAndResetClickCounter();
     if(paramsReset) {
       brewParamsReset();
@@ -1189,8 +1204,8 @@ static void dutyUpdate()
             // pidOutput=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
            
               float tempFactor = mapRange(ACTIVE_PROFILE(runningCfg).setpoint-currentState.smootedTemperature,-5.0f ,3.0f, 100.0f,-50.0f,0,TransitionCurve::EASE_OUT);  
-              pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
-   
+     //         pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
+    pidOutputCorrected = constrain(powerprofile.getFlow() * powerfactor + tempFactor + pidOutput, 0, 100);
    }
 #endif // PREDICTIVE_POWER
 /*
