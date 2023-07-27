@@ -80,7 +80,7 @@ unsigned long flowTimer;
 unsigned long steamTime;
 #ifdef BREW_PREHEAT_1
 unsigned long brewpreheatTimer;
-#define BREW_PREHEAT_TIME 20000
+#define BREW_PREHEAT_TIME 18000
 float preheatPower = 0.0f;
 #endif
 //scales vars

@@ -5,7 +5,7 @@
 #include "stdint.h"
 #include "cmath"
 #include "Arduino.h"
-#define FLOWDATA 100
+#define FLOWDATA 64
 
 class PowerProfile {
 public:
@@ -17,13 +17,13 @@ public:
       case 0 ... 5:
         flowData[i] = 10;
         break;
-      case 6 ... 7:
+      case 6 ... 8:
         flowData[i] = 0;
         break;
-      case 8 ... 15:
-        flowData[i] = 15;
+      case 9 ... 16:
+        flowData[i] = 16;
         break;
-      case 16 ... 20:
+      case 17 ... 22:
         flowData[i] = 12;
         break;
       default:
@@ -36,7 +36,7 @@ public:
   }
 
   void update(float flow) {
-    u_int32_t now = millis();
+    uint32_t now = millis();
     if (now > putSampleTime)
     {
       if (putIndex < FLOWDATA) {
@@ -47,10 +47,10 @@ public:
     }
   }
   float getFlow() {
-    u_int32_t now = millis();
+    uint32_t now = millis();
     if (now > getSampleTime)
     {
-      putSampleTime = now + flowSampleEvery;
+      getSampleTime = now + flowSampleEvery;
       return flow = getIndex < FLOWDATA ? (float)flowData[getIndex++] / 10.0f : 0.0f;
     }
     else
@@ -68,19 +68,19 @@ public:
   void brewStart() {
     brewStartTime = millis();
     putSampleTime = brewStartTime + flowSampleEvery;
-    putIndex = 0;
+    putIndex = 0; // reset only put index, ready to record actual flow
   }
 
   void brewStop() {
-    for(putIndex; putIndex<FLOWDATA; putIndex++) flowData[putIndex]=0;
-    putIndex=0;
+    for(; putIndex<FLOWDATA; putIndex++) flowData[putIndex]=0;
+    getIndex=0; // reset get index, ready for next shot
     brewStartTime = 0;
     
   }
 private:
   uint8_t flowData[FLOWDATA];
   uint32_t brewStartTime, putSampleTime, getSampleTime;
-  const u_int16_t flowSampleEvery = 2000; //record flow rate every 2 seconds
+  const uint16_t flowSampleEvery = 2000; //record flow rate every 2 seconds
   float delayData = 0;
   float flow;
   uint8_t putIndex = 0, getIndex = 0; //array indexe

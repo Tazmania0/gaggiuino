@@ -37,7 +37,7 @@ SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime,
   }
 
   QuickPID::SetOutputLimits(0, 255);		//default output limit corresponds to
-  //the arduino pwm limits
+                                        //the arduino pwm limits
 
   QuickPID::SetSampleTimeUs(_SampleTime * 1000);
 

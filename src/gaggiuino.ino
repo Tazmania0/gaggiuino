@@ -27,6 +27,7 @@ eepromValues_t runningCfg;
 SystemState systemState;
 
 #include "functional/powerProfile.h"
+
 PowerProfile powerprofile(20);
 
 LED led;
@@ -84,6 +85,9 @@ void setup(void) {
   // Initialising the saved values or writing defaults if first start
   eepromInit();
   runningCfg = eepromGetCurrentValues();
+  int16_t EEpromSize = sizeof(runningCfg);
+ 
+  
   LOG_INFO("EEPROM Init");
 
   cpsInit(runningCfg);
@@ -200,7 +204,11 @@ static void sensorReadSwitches(void) {
 
 static void sensorsReadTemperature(void) {
   if (millis() > thermoTimer) {
+    #ifndef DEBUG_MODE
     currentState.temperature = thermocoupleRead() - runningCfg.offsetTemp;
+    #else
+    currentState.temperature = 94.0f + 2*(float)rand()/RAND_MAX-1.0f;
+    #endif
     currentState.smootedTemperature=smoothTemperture.updateEstimate(currentState.temperature);
     currentState.temperature=currentState.smootedTemperature;
     thermoTimer = millis() + GET_KTYPE_READ_EVERY;
@@ -239,7 +247,11 @@ static void sensorsReadPressure(void) {
 
   if (elapsedTime > GET_PRESSURE_READ_EVERY) {
     float elapsedTimeSec = elapsedTime / 1000.f;
+    #ifndef DEBUG_MODE
     currentState.pressure = getPressure();
+    #else
+    currentState.pressure = 3.0f;
+    #endif
     previousSmoothedPressure = currentState.smoothedPressure;
     currentState.smoothedPressure = smoothPressure.updateEstimate(currentState.pressure);
     currentState.pressureChangeSpeed = (currentState.smoothedPressure - previousSmoothedPressure) / elapsedTimeSec;
@@ -1226,6 +1238,8 @@ char tmp[25];
           } 
 
 }
+
+
 void PidTimer()
 {
   // Initialize the PID timer
