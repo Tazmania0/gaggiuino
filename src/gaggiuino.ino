@@ -81,9 +81,12 @@ void setup(void) {
   // Init the tof sensor
   tof.init(currentState);
   //tof.init
-
+  flowData = powerprofile.getBuffer();  
   // Initialising the saved values or writing defaults if first start
   eepromInit();
+
+  //Init powerprofiler data
+
   runningCfg = eepromGetCurrentValues();
   int16_t EEpromSize = sizeof(runningCfg);
  
@@ -131,6 +134,8 @@ void setup(void) {
   */
 //init pid timer
   PidTimer();
+
+
   #endif
   iwdcInit();
 }
@@ -794,7 +799,9 @@ static void profiling(void) {
       setPumpOff();
       closeValve();
       brewActive = false;
-      powerprofile.brewStop();
+      powerprofile.brewStop(); 
+      uint8_t flowerror = powerprofile.getflowError();
+      if (flowerror>8) lcdShowPopupNumber("Flow Error pct:",flowerror );
 
     } else if (currentPhase.getType() == PHASE_TYPE::PHASE_TYPE_PRESSURE) {
       float newBarValue = currentPhase.getTarget();
@@ -861,9 +868,11 @@ static void brewDetect(void) {
     #endif 
     #ifdef BREW_PREHEAT_1
     if (((OPERATION_MODES::OPMODE_descale!=selectedOperationalMode)||(OPERATION_MODES::OPMODE_flush!=selectedOperationalMode))
-          &&(millis() < brewpreheatTimer)&&((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.smootedTemperature)){
+          &&(millis() < brewpreheatTimer)&&((ACTIVE_PROFILE(runningCfg).setpoint+4.0f)>=currentState.smootedTemperature)){
       //preheatPower=25.0f;
-      preheatPower=38*powerprofile.getFlow();
+      
+      preheatPower=33*powerprofile.getFlow();
+      if((currentState.smootedTemperature-ACTIVE_PROFILE(runningCfg).setpoint)>1.0f) preheatPower=preheatPower-10.0f;
     //  lcdShowPopupNumber("Mode:",(uint16_t)selectedOperationalMode );
       int PreheatSec = (int) (brewpreheatTimer-millis())/1000;
       if ((PreheatSec>=2)&&(PreheatSec%2==0))
@@ -899,6 +908,9 @@ static void brewDetect(void) {
     if(currentState.waterPumped > 20.f)
     {
       powerprofile.brewStop();
+      
+      uint8_t flowerror = powerprofile.getflowError();
+      if (flowerror>8) lcdShowPopupNumber("Flow Error pct:",flowerror );
     } else 
     powerprofile.resetIndex();
 
@@ -1207,7 +1219,7 @@ static void dutyUpdate()
     if(brewActive&&!nonBrewModeActive&&(((ACTIVE_PROFILE(runningCfg).setpoint+3.0f)>=currentState.smootedTemperature))) 
     { //profile.globalStopConditions.time
 #ifdef HAVE_GAGGIA_V2       
-            const float powerfactor = (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400
+            const float powerfactor = (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400// (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400
         //  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor
 #else
             const float powerfactor = (100.0f * 315.0f) / 1200.0f;                           // 10 times maps power 0-100
@@ -1217,7 +1229,7 @@ static void dutyUpdate()
            
               float tempFactor = mapRange(ACTIVE_PROFILE(runningCfg).setpoint-currentState.smootedTemperature,-5.0f ,3.0f, 100.0f,-50.0f,0,TransitionCurve::EASE_OUT);  
      //         pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
-    pidOutputCorrected = constrain(powerprofile.getFlow() * powerfactor + tempFactor + pidOutput, 0, 100);
+    pidOutputCorrected = constrain(powerprofile.getFlow() * powerfactor + 0* tempFactor + pidOutput, 0, 100);
    }
 #endif // PREDICTIVE_POWER
 /*

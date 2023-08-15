@@ -138,5 +138,5 @@ struct eepromValues_t eepromGetDefaultValues(void);
 struct eepromValues_t eepromGetCurrentValues(void);
 
 #define ACTIVE_PROFILE(eepromValues) eepromValues.profiles[eepromValues.activeProfile]
-
+extern uint8_t* flowData;
 #endif

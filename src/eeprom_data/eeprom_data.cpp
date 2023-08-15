@@ -180,6 +180,7 @@ bool eepromWrite(eepromValues_t eepromValuesNew) {
   eepromMetadata.version = EEPROM_DATA_VERSION;
   eepromMetadata.values = eepromValuesNew;
   eepromMetadata.versionTimestampXOR = eepromMetadata.timestamp ^ eepromMetadata.version;
+  for (uint8_t i=0;i<64;i++)EEPROM.write(2048+i, *(flowData+i));
   EEPROM.put(0, eepromMetadata);
 
   return true;
@@ -195,7 +196,16 @@ void eepromInit(void) {
 
   // load appropriate version (including current)
   bool readSuccess = false;
-
+  bool invalidflow = false;
+  for (uint8_t i=0;i<64;i++) 
+  {
+    *(flowData+i)=EEPROM.read(2048+i);
+    if(*(flowData+i)> 250) invalidflow = true;
+  }
+  if (invalidflow)
+  {   uint8_t tmp[64]  =  {4*9 , 4* 11 , 4* 10, 4*10,4* 10, 4* 3, 4* 1,4* 1, 4*1 ,4*1, 4*5, 4*14 , 4*22,4* 9, 4*2, 4*21,4*23, 4*21, 4*18, 4*17, 4*13, 4*12, 4*10, 4* 10, 4*10};
+      for (uint8_t i=0;i<64;i++) *(flowData+i) = tmp[i];
+  }
   if (version < EEPROM_DATA_VERSION && legacyEepromDataLoaders[version] != nullptr) {
     readSuccess = (*legacyEepromDataLoaders[version])(eepromMetadata.values);
   } else {

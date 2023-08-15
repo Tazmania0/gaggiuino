@@ -80,7 +80,7 @@ unsigned long flowTimer;
 unsigned long steamTime;
 #ifdef BREW_PREHEAT_1
 unsigned long brewpreheatTimer;
-#define BREW_PREHEAT_TIME 18000
+#define BREW_PREHEAT_TIME 12000
 float preheatPower = 0.0f;
 #endif
 //scales vars
@@ -118,7 +118,8 @@ const float deadTime = 20000.0f; // Heater dead time ms
 //const uint32_t sampleTime = 250; // Sample time 
 //const float kp=18.0f,ki=0.005f,kd=0.0f;
 //const float kp=35.0f,ki=0.02f,kd=0.000f;
-const float kp=40.0f,ki=0.0002f,kd=0.000f;
+//const float kp=40.0f,ki=0.0002f,kd=0.000f; //working
+const float kp=10.0f,ki=0.0002f,kd=0.000f; //testing
 //const float kp=1.0f,ki=0.000f,kd=0.000f;
 float pidInput,pidOutput,pidSetpoint;
 //uint32_t PIDlastMillis = 0;
@@ -127,7 +128,7 @@ uint32_t steadyState;
 const float TimeConstant = 3500.0f; //Boiler Time Constant
 //calculated gain around 30-32
 const float Gain = 31.5f;
-
+uint8_t* flowData;
 #endif
 
 #endif
