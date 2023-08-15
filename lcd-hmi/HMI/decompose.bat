@@ -1,0 +1,1 @@
+python Nextion2Text.py -i nextion-lcd.HMI -o src

@@ -1,0 +1,234 @@
+Page led
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Preinitialize Event
+            printh 23 02 50 0F
+            btLed.val=ledOn
+            //Mode handling
+            if(targetState==1)
+            {
+                modeSelect=9
+            }else if(flushState==1)
+            {
+                modeSelect=5
+            }else if(descaleState==1)
+            {
+                modeSelect=6
+            }else if(ppManualState==1)
+            {
+                modeSelect=3
+            }else if(piState==0&&ppState==0)
+            {
+                modeSelect=0
+            }else if(piState==1&&ppState==0)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1)
+                {
+                    modeSelect=7
+                }else
+                {
+                    modeSelect=1
+                }
+            }else if(piState==0&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(ppType==1)
+                {
+                    modeSelect=8
+                }else
+                {
+                    modeSelect=2
+                }
+            }else if(piState==1&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1&&ppType==0)
+                {
+                    modeSelect=10
+                }else if(piFlowState==1&&ppType==1)
+                {
+                    modeSelect=11
+                }else if(piFlowState==0&&ppType==1)
+                {
+                    modeSelect=12
+                }else
+                {
+                    modeSelect=4
+                }
+            }else
+            {
+                modeSelect=0
+            }
+        
+        Page Exit Event
+            prevPage=dp
+            popupMSG.returnid.val=dp
+        
+Text t0
+    Attributes
+        ID                 : 2
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text t7
+    Attributes
+        ID                 : 4
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : RED
+        Max. Text Size     : 50
+    
+Text t1
+    Attributes
+        ID                 : 7
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : GREEN
+        Max. Text Size     : 50
+    
+Text t3
+    Attributes
+        ID                 : 9
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : BLUE
+        Max. Text Size     : 50
+    
+Text t2
+    Attributes
+        ID                 : 12
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Disco mode
+        Max. Text Size     : 10
+    
+Slider h0
+    Attributes
+        ID               : 5
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        Position         : 0
+        Upper range limit: 255
+        Lower range limit: 0
+    
+    Events
+        Touch Press Event
+            ledNum=h0.val
+        
+        Touch Release Event
+            ledNum=h0.val
+        
+Slider h1
+    Attributes
+        ID               : 8
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        Position         : 0
+        Upper range limit: 255
+        Lower range limit: 0
+    
+    Events
+        Touch Press Event
+            ledNum=h1.val
+        
+        Touch Release Event
+            ledNum=h1.val
+        
+Slider h2
+    Attributes
+        ID               : 10
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        Position         : 0
+        Upper range limit: 255
+        Lower range limit: 0
+    
+    Events
+        Touch Press Event
+            ledNum=h2.val
+        
+        Touch Release Event
+            ledNum=h2.val
+        
+Button b2
+    Attributes
+        ID               : 1
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            page sP
+        
+Button b4
+    Attributes
+        ID               : 3
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : SAVE
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            printh 23 02 54 01
+        
+Dual-state Button btLed
+    Attributes
+        ID               : 6
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            ledOn=btLed.val
+        
+Dual-state Button btDisco
+    Attributes
+        ID               : 11
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            ledOn=btLed.val
+        

@@ -1,0 +1,379 @@
+Page graphPreview
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Preinitialize Event
+            printh 23 02 50 0D
+            //draw this freaking graph with their dumbfuck framework
+            //------------- dataset start ---------------
+            piDS.val=0
+            if(piState==1)
+            {
+                piDS.val=pi.piTime.val*4
+                for(graph0=0;graph0<piDS.val;graph0++)
+                {
+                    if(piFlowState==1)
+                    {
+                        add 1,0,pi.piBar.val
+                        add 1,1,pi.piFlow.val
+                    }
+                    if(piFlowState==0)
+                    {
+                        add 1,0,pi.piBar.val
+                        add 1,1,pi.piFlow.val
+                    }
+                }
+            }
+            // Soak phase
+            skDS.val=piDS.val
+            if(skState==1)
+            {
+                skDS.val=piDS.val
+                tempVar.val=sk.skTime.val*4
+                skDS.val+=tempVar.val
+                for(graph0=piDS.val;graph0<skDS.val;graph0++)
+                {
+                    add 1,0,sk.skBar.val
+                    add 1,1,sk.skFlow.val
+                }
+            }
+            // Ramp&Hold phase
+            hfDS.val=skDS.val
+            if(skState==1)
+            {
+                hfDS.val=skDS.val
+                tempVar.val=sk.skRamp.val+tp.tHold.val
+                tempVar.val*=4
+                hfDS.val+=tempVar.val
+                for(graph0=skDS.val;graph0<hfDS.val;graph0++)
+                {
+                    if(paType==1)
+                    {
+                        add 1,0,tp.hLim.val
+                        add 1,1,tp.tStart.val
+                    }
+                    if(paType==0)
+                    {
+                        add 1,0,tp.tStart.val
+                        add 1,1,tp.hLim.val
+                    }
+                }
+            }
+            // Advanced "transition" profile stage
+            tpDS.val=hfDS.val
+            if(paState==1)
+            {
+                tpDS.val=hfDS.val
+                tempVar.val=tp.tSlope.val*4
+                tpDS.val+=tempVar.val
+                rangeVar.val=tp.tStart.val
+                for(graph0=hfDS.val;graph0<=tpDS.val;graph0++)
+                {
+                    if(paType==0)
+                    {
+                        if(tp.tStart.val>tp.tEnd.val)
+                        {
+                            while(rangeVar.val>tp.tEnd.val&&graph0<=tpDS.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,tp.tLim.val
+                                rangeVar.val--
+                            }
+                            if(rangeVar.val<=tp.tEnd.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,tp.tLim.val
+                            }
+                        }else
+                        {
+                            while(rangeVar.val<tp.tEnd.val&&graph0<=tpDS.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,tp.tLim.val
+                                rangeVar.val++
+                            }
+                            if(rangeVar.val>=tp.tEnd.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,tp.tLim.val
+                            }
+                        }
+                    }
+                    if(paType==1)
+                    {
+                        if(tp.tStart.val>tp.tEnd.val)
+                        {
+                            while(rangeVar.val>tp.tEnd.val&&graph0<=tpDS.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,tp.tLim.val
+                                rangeVar.val--
+                            }
+                            if(rangeVar.val<=tp.tEnd.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,tp.tLim.val
+                            }
+                        }else
+                        {
+                            while(rangeVar.val<tp.tEnd.val&&graph0<=tpDS.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,tp.tLim.val
+                                rangeVar.val++
+                            }
+                            if(rangeVar.val>=tp.tEnd.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,tp.tLim.val
+                            }
+                        }
+                    }
+                }
+            }
+            // Main profile stage
+            pfDS.val=tpDS.val
+            if(ppState==1)
+            {
+                pfDS.val=tpDS.val
+                tempVar.val=pf.pSlope.val*4
+                pfDS.val+=tempVar.val
+                rangeVar.val=pf.pStart.val
+                for(graph0=tpDS.val;graph0<=pfDS.val;graph0++)
+                {
+                    if(ppType==0)
+                    {
+                        if(pf.pStart.val>pf.pEnd.val)
+                        {
+                            while(rangeVar.val>pf.pEnd.val&&graph0<=pfDS.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,pf.pLim.val
+                                rangeVar.val--
+                            }
+                            if(rangeVar.val<=pf.pEnd.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,pf.pLim.val
+                            }
+                        }else
+                        {
+                            while(rangeVar.val<pf.pEnd.val&&graph0<=pfDS.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,pf.pLim.val
+                                rangeVar.val++
+                            }
+                            if(rangeVar.val>=pf.pEnd.val)
+                            {
+                                add 1,0,rangeVar.val
+                                add 1,1,pf.pLim.val
+                            }
+                        }
+                    }
+                    if(ppType==1)
+                    {
+                        if(pf.pStart.val>pf.pEnd.val)
+                        {
+                            while(rangeVar.val>pf.pEnd.val&&graph0<=pfDS.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,pf.pLim.val
+                                rangeVar.val--
+                            }
+                            if(rangeVar.val<=pf.pEnd.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,pf.pLim.val
+                            }
+                        }else
+                        {
+                            while(rangeVar.val<pf.pEnd.val&&graph0<=pfDS.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,pf.pLim.val
+                                rangeVar.val++
+                            }
+                            if(rangeVar.val>=pf.pEnd.val)
+                            {
+                                add 1,1,rangeVar.val
+                                add 1,0,pf.pLim.val
+                            }
+                        }
+                    }
+                }
+            }
+            doevents
+            //------------------- dataset end-------------
+        
+        Postinitialize Event
+            // --- draw pi delimiter ----
+            line 0,53,piDS.val,53,GREEN
+            line 0,54,piDS.val,54,GREEN
+            line 0,55,piDS.val,55,GREEN
+            //xstr piDS.val-10,43,20,20,1,GREEN,0,1,1,3,"PI"
+            // --- draw soak delimiter ----
+            line piDS.val,53,skDS.val,53,BROWN
+            line piDS.val,54,skDS.val,54,BROWN
+            line piDS.val,55,skDS.val,55,BROWN
+            //xstr skDS.val-25,43,40,20,1,BROWN,0,1,1,3,"SOAK"
+            // --- draw ramp&hold delimiter
+            line skDS.val,53,hfDS.val,53,WHITE
+            line skDS.val,54,hfDS.val,54,WHITE
+            line skDS.val,55,hfDS.val,55,WHITE
+            // advanced stage
+            line hfDS.val,53,tpDS.val,53,WHITE
+            line hfDS.val,54,tpDS.val,54,WHITE
+            line hfDS.val,55,tpDS.val,55,WHITE
+            //line tpDS.val,53,pfDS.val,53,WHITE
+            //line tpDS.val,54,pfDS.val,54,WHITE
+            //line tpDS.val,55,pfDS.val,55,WHITE
+            //xstr hfDS.val-30,43,70,20,1,WHITE,0,1,1,3,"HOLD"
+            // draw profilig delimiter
+            line tpDS.val,53,320,53,64986
+            line tpDS.val,54,320,54,64986
+            line tpDS.val,55,320,55,64986
+            //xstr pfDS.val-40,43,70,20,1,BLUE,0,1,1,3,"PROFILING"
+        
+        Page Exit Event
+            popupMSG.returnid.val=dp
+        
+Variable (int32) piDS
+    Attributes
+        ID   : 3
+        Scope: local
+        Value: 0
+    
+Variable (int32) skDS
+    Attributes
+        ID   : 4
+        Scope: local
+        Value: 0
+    
+Variable (int32) pfDS
+    Attributes
+        ID   : 5
+        Scope: local
+        Value: 0
+    
+Variable (int32) rangeVar
+    Attributes
+        ID   : 6
+        Scope: local
+        Value: 0
+    
+Variable (int32) tempVar
+    Attributes
+        ID   : 7
+        Scope: local
+        Value: 0
+    
+Variable (int32) hfDS
+    Attributes
+        ID   : 8
+        Scope: local
+        Value: 0
+    
+Variable (int32) tempVar2
+    Attributes
+        ID   : 15
+        Scope: local
+        Value: 0
+    
+Variable (int32) tpDS
+    Attributes
+        ID   : 16
+        Scope: local
+        Value: 0
+    
+Text t1
+    Attributes
+        ID                 : 9
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Flow        -----
+        Max. Text Size     : 50
+    
+Text t0
+    Attributes
+        ID                 : 10
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Pressure -----
+        Max. Text Size     : 50
+    
+Text t2
+    Attributes
+        ID                 : 11
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : PI
+        Max. Text Size     : 50
+    
+Text t3
+    Attributes
+        ID                 : 12
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : SOAK
+        Max. Text Size     : 50
+    
+Text t4
+    Attributes
+        ID                 : 13
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : HOLD/ADV
+        Max. Text Size     : 50
+    
+Text t5
+    Attributes
+        ID                 : 14
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : PROFILE
+        Max. Text Size     : 50
+    
+Waveform s0
+    Attributes
+        ID               : 1
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        Channel count    : 4
+    
+Button b0
+    Attributes
+        ID               : 2
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            page prevPage
+        
