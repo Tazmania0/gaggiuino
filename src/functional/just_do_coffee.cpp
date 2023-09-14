@@ -101,7 +101,7 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
     }
     #else //HAVE_PID 
       
-     if (sensorTemperature > (brewTempSetPoint + 4.0f))
+     if ((sensorTemperature > (brewTempSetPoint + 4.0f)) && (brewTempSetPoint > 40.0f))
           {
             setPumpToRawValue(5);
             openValve();
