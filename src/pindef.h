@@ -3,9 +3,14 @@
 #define PINDEF_H
 
 // STM32F4 pins definitions
-#define thermoDO      PB4
-#define thermoDI      PA7 // not used
+#if defined(USE_FLASH) && !defined(SINGLE_BOARD) && defined(HWSPI)
+#define thermoDO      PA6 
+#define thermoCS      PB1
+#else
+#define thermoDO      PB4 
 #define thermoCS      PA6
+#endif
+#define thermoDI      PA7 // not used 
 #define thermoCLK     PA5
 
 #define zcPin         PA0
