@@ -1,7 +1,8 @@
 /* 09:32 15/03/2023 - change triggering comment */
 #include "mcu_comms.h"
 #include <stdarg.h>
-
+//gcc 12 std::array
+#include <array>
 using namespace std;
 
 size_t ProfileSerializer::neededBufferSize(Profile& profile) const {
