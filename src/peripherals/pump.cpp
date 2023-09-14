@@ -4,7 +4,8 @@
 #include <PSM.h>
 #include "utils.h"
 #include "internal_watchdog.h"
-
+//gcc 12 std::array
+#include <array>
 PSM pump(zcPin, dimmerPin, PUMP_RANGE, ZC_MODE, 1, 6);
 
 float flowPerClickAtZeroBar = 0.27f;

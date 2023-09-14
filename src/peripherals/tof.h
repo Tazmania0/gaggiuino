@@ -5,6 +5,8 @@
 #include <Adafruit_VL53L0X.h>
 #include <movingAvg.h>
 #include "../../lib/Common/sensors_state.h"
+//gcc 12 std::array
+#include <array>
 
 Adafruit_VL53L0X tof_sensor;
 movingAvg mvAvg(4);
