@@ -3,57 +3,65 @@
 #include "just_do_coffee.h"
 #include "../peripherals/internal_watchdog.h"
 #include "../lcd/lcd.h"
+const int DESCALE_MAX_CYCLES = 100;
 
 DescalingState descalingState = DescalingState::IDLE;
 
 short flushCounter = 0;
 uint8_t counter = 0;
-unsigned long descalingTimer = 0;
+uint32_t descalingTimer = 0;
 int descalingCycle = 0;
 
 void deScale(eepromValues_t &runningCfg, const SensorState &currentState) {
-  switch (descalingState) {
+  if (currentState.waterLvl <= 4u) {
+    setPumpOff();
+    closeValve();
+    setSteamValveRelayOff();
+    lcdShowPopup("Fill tank with fresh water to clean the system!");
+    return;
+  }  
+switch (descalingState) {
     case DescalingState::IDLE: // Waiting for fuckfest to begin
       if (currentState.brewSwitchState) {
         ACTIVE_PROFILE(runningCfg).setpoint = 9;
         openValve();
         setSteamValveRelayOn();
-        descalingState = DescalingState::DESCALING_PHASE1;
+        descalingState = DescalingState::PHASE1;
         descalingCycle = 0;
         descalingTimer = millis();
       }
       break;
-    case DescalingState::DESCALING_PHASE1: // Slowly penetrating that scale
-      currentState.brewSwitchState ? descalingState : descalingState = DescalingState::FINISHED;
+    case DescalingState::PHASE1: // Slowly penetrating that scale
+      descalingState = currentState.brewSwitchState ? descalingState : DescalingState::FINISHED;
       setPumpToRawValue(10);
       if (millis() - descalingTimer > DESCALE_PHASE1_EVERY) {
         lcdSetDescaleCycle(descalingCycle++);
-        if (descalingCycle < 100) {
+        if (descalingCycle <  DESCALE_MAX_CYCLES) {
           descalingTimer = millis();
-          descalingState = DescalingState::DESCALING_PHASE2;
+          descalingState = DescalingState::PHASE2;
         } else {
           descalingState = DescalingState::FINISHED;
         }
       }
       break;
-    case DescalingState::DESCALING_PHASE2: // Softening the f outta that scale
-      currentState.brewSwitchState ? descalingState : descalingState = DescalingState::FINISHED;
+    case DescalingState::PHASE2: // Softening the f outta that scale
+	    descalingState = currentState.brewSwitchState ? descalingState : DescalingState::FINISHED;     
       setPumpOff();
       if (millis() - descalingTimer > DESCALE_PHASE2_EVERY) {
         descalingTimer = millis();
         lcdSetDescaleCycle(descalingCycle++);
-        descalingState = DescalingState::DESCALING_PHASE3;
+        descalingState = DescalingState::PHASE3;
       }
       break;
-    case DescalingState::DESCALING_PHASE3: // Fucking up that scale big time
-      currentState.brewSwitchState ? descalingState : descalingState = DescalingState::FINISHED;
+    case DescalingState::PHASE3: // Fucking up that scale big time
+	      descalingState = currentState.brewSwitchState ? descalingState : DescalingState::FINISHED;
       setPumpToRawValue(30);
       if (millis() - descalingTimer > DESCALE_PHASE3_EVERY) {
         solenoidBeat();
         lcdSetDescaleCycle(descalingCycle++);
-        if (descalingCycle < 100) {
+        if (descalingCycle <  DESCALE_MAX_CYCLES) {
           descalingTimer = millis();
-          descalingState = DescalingState::DESCALING_PHASE1;
+          descalingState = DescalingState::PHASE1;
         } else {
           descalingState = DescalingState::FINISHED;
         }
@@ -63,7 +71,7 @@ void deScale(eepromValues_t &runningCfg, const SensorState &currentState) {
       setPumpOff();
       closeValve();
       setSteamValveRelayOff();
-      currentState.brewSwitchState ? descalingState = DescalingState::FINISHED : descalingState = DescalingState::IDLE;
+      descalingState = currentState.brewSwitchState ? DescalingState::FINISHED : DescalingState::IDLE;
       if (millis() - descalingTimer > 1000) {
         lcdBrewTimerStop();
         lcdShowPopup("FINISHED");

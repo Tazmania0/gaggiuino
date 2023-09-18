@@ -16,9 +16,9 @@ const unsigned long DESCALE_PHASE3_EVERY = 10000UL; //10000 // short burst for d
 
 enum class DescalingState {
   IDLE,
-  DESCALING_PHASE1,
-  DESCALING_PHASE2,
-  DESCALING_PHASE3,
+  PHASE1,
+  PHASE2,
+  PHASE3,
   FINISHED
 };
 
