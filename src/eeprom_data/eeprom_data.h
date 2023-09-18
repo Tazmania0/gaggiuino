@@ -15,6 +15,7 @@
 */
 #define MAX_PROFILES 5
 #define PROFILE_NAME_LENGTH 25
+#define FLOWDATA 64
 
 /**
 * current data version definition below
@@ -36,9 +37,10 @@
 */
 
 /**
-* Version 12:
+* Version 13:
 * - Add DreamSteam runtime setting
 * - add preheat support 
+* - add PI and power profile parameters
 */
 struct eepromValues_t {
   #ifdef DREAMSTEAM_GUI
@@ -112,6 +114,7 @@ struct eepromValues_t {
     float    shotStopOnCustomWeight;
     uint16_t shotPreset;
   } profiles[MAX_PROFILES];
+  uint8_t flowData[MAX_PROFILES][FLOWDATA]; 
   // Settings vars section
   uint16_t powerLineFrequency;
   uint16_t lcdSleep;
@@ -119,9 +122,6 @@ struct eepromValues_t {
   bool     homeOnShotFinish;
   bool     brewDeltaState;
   bool     basketPrefill;
-  #ifdef BREW_PREHEAT
-  uint8_t     brewPreheat;
-  #endif
   int      scalesF1;
   int      scalesF2;
   float    pumpFlowAtZero;
@@ -130,6 +130,17 @@ struct eepromValues_t {
   uint8_t  ledR;
   uint8_t  ledG;
   uint8_t  ledB;
+  #ifdef HAVE_PID
+  float bGain; //Boiler gain
+  uint16_t bTimeConstant; //Boiler timeconstant
+  uint8_t bDelay; //Boiler-heater time delay
+  float PGain; //PI controller gain
+  float IGain; //PI controller integration gain
+  #endif 
+  uint16_t HPower; //Heater power
+  uint16_t Preheat; //preheat time
+  bool brewPreheat; //brew preheat enabled
+  uint8_t powerfactor; //power factor 34000 / Hpower
 };
 
 void eepromInit(void);

@@ -1,5 +1,6 @@
+#include "EEPROM.h"
 #include "eeprom_data.h"
-#include <FlashStorage_STM32.h>
+//#include <FlashStorage_STM32.h>
 #include "eeprom_metadata.h"
 #include "default_profiles.h"
 #include "legacy/eeprom_data_v4.h"
@@ -10,7 +11,9 @@
 #include "legacy/eeprom_data_v9.h"
 #include "legacy/eeprom_data_v10.h"
 #include "legacy/eeprom_data_v11.h"
+#include "legacy/eeprom_data_v12.h"
 #include "../log.h"
+extern bool defaultData;
 namespace {
 
   struct eepromMetadata_t eepromMetadata;
@@ -18,9 +21,11 @@ namespace {
   eepromValues_t getEepromDefaults(void) {
     eepromValues_t defaultData;
 
+    //initialise structure members and padding bytes with zeros
+    memset(&defaultData, 0, sizeof(defaultData));
     // Profiles
     defaultData.activeProfile = 0;
-    for (int i=0; i<MAX_PROFILES; i++) {
+    for (int i = 0; i < MAX_PROFILES; i++) {
       snprintf(defaultData.profiles[i].name, PROFILE_NAME_LENGTH, "%s", defaultsProfile[i].name);
       // temp
 
@@ -91,41 +96,69 @@ namespace {
     defaultData.homeOnShotFinish = false;
     defaultData.brewDeltaState = true;
     defaultData.basketPrefill = false;
-    #ifdef BREW_PREHEAT
+#ifdef BREW_PREHEAT
     defaultData.brewPreheat = 0;  //added brew preheat support 
-    #endif
+#endif
     // System settings
-    #ifdef DREAMSTEAM_GUI
+#ifdef DREAMSTEAM_GUI
     defaultData.dreamSteamEnabled = true;
-    #endif
-    #ifndef HAVE_GAGGIA_V2
+#endif
+#ifndef HAVE_GAGGIA_V2
     defaultData.steamSetPoint = 155;
     defaultData.offsetTemp = 7;
-    #else
+#else
     defaultData.steamSetPoint = 130;
     defaultData.offsetTemp = 5;
-    #endif
-    #ifndef HAVE_GAGGIA_V2
+#endif
+#ifndef HAVE_GAGGIA_V2
     defaultData.hpwr = 550;
     defaultData.mainDivider = 5;
     defaultData.brewDivider = 3;
-    #else
+#else
     defaultData.hpwr = 1000;
     defaultData.mainDivider = 7;
     defaultData.brewDivider = 4;
-    #endif
+#endif
     defaultData.powerLineFrequency = 50;
-    defaultData.lcdSleep = 16;
+    defaultData.lcdSleep = 600;
     defaultData.warmupState = false;
     defaultData.scalesF1 = 3920;
     defaultData.scalesF2 = 4210;
     defaultData.pumpFlowAtZero = 0.2225f;
-    defaultData.ledState  = true;
-    defaultData.ledDisco  = true;
+    defaultData.ledState = true;
+    defaultData.ledDisco = true;
     defaultData.ledR = 9;
     defaultData.ledG = 0;
     defaultData.ledB = 9;
 
+#ifndef HAVE_GAGGIA_V2
+    #ifdef HAVE_PID
+    defaultData.bGain = 42.0f;
+    defaultData.bTimeConstant = 2000;
+    defaultData.bDelay = 12;
+    defaultData.HPower = 1200;
+    defaultData.PGain = 0.7f;
+    defaultData.IGain = 29.0f;
+    #endif
+    defaultData.Preheat = 8000; //8 seconds preheat time
+    defaultData.powerfactor = 34000 / 1200;
+#else
+    #ifdef HAVE_PID
+    defaultData.bGain = 31.5f;
+    defaultData.bTimeConstant = 3500;
+    defaultData.bDelay = 20;
+    defaultData.HPower = 900;
+    defaultData.PGain = 1.2f;
+    defaultData.IGain = 27.0f;
+    #endif
+    defaultData.Preheat = 12000; //12 seconds preheat time
+    defaultData.powerfactor = 34000 / 900;
+#endif
+    defaultData.brewPreheat = true;
+    for (uint8_t i = 0; i < MAX_PROFILES; i++)
+    {
+      for (uint8_t j = 0; j < FLOWDATA; j++) defaultData.flowData[i][j] = j < 30 ? 40 : 0;
+    }
     return defaultData;
   }
 
@@ -138,14 +171,14 @@ namespace {
 
   bool loadCurrentEepromData EEPROM_METADATA_LOADER(EEPROM_DATA_VERSION, eepromMetadata_t, copy_t);
 
-  }
+}
 
 
 bool eepromWrite(eepromValues_t eepromValuesNew) {
-  const char *errMsg = "Data out of range";
+  const char* errMsg = "Data out of range";
   /* Check various profile array values */
-  for (int i=0; i<MAX_PROFILES; i++) {
-    if ( eepromValuesNew.profiles[i].preinfusionFlowVol < 0.f
+  for (int i = 0; i < MAX_PROFILES; i++) {
+    if (eepromValuesNew.profiles[i].preinfusionFlowVol < 0.f
       || eepromValuesNew.profiles[i].mfProfileStart < 0.f
       || eepromValuesNew.profiles[i].mfProfileEnd < 0.f
       || eepromValuesNew.profiles[i].mpProfilingStart < 0.f
@@ -158,67 +191,131 @@ bool eepromWrite(eepromValues_t eepromValuesNew) {
   }
   /* Check various global values */
   if (eepromValuesNew.steamSetPoint < 1
-  || eepromValuesNew.steamSetPoint > 165
-  || eepromValuesNew.mainDivider < 1
-  || eepromValuesNew.brewDivider < 1
-  || eepromValuesNew.pumpFlowAtZero < 0.210f
-  || eepromValuesNew.pumpFlowAtZero > 0.310f
-  || eepromValuesNew.scalesF1 < -20000
-  || eepromValuesNew.scalesF2 > 20000
-  #ifdef BREW_PREHEAT
-  || eepromValuesNew.brewPreheat > 9
-  || eepromValuesNew.brewPreheat < 0 
-  #endif
-  )
+    || eepromValuesNew.steamSetPoint > 165
+    || eepromValuesNew.mainDivider < 1
+    || eepromValuesNew.brewDivider < 1
+    || eepromValuesNew.pumpFlowAtZero < 0.210f
+    || eepromValuesNew.pumpFlowAtZero > 0.310f
+    || eepromValuesNew.scalesF1 < -20000
+    || eepromValuesNew.scalesF2 > 20000
+    #ifdef HAVE_PID
+    || eepromValuesNew.bDelay > 100
+    || eepromValuesNew.bTimeConstant > 10000
+    || eepromValuesNew.bGain < 0.f
+    || eepromValuesNew.bGain > 100.0f
+    || eepromValuesNew.PGain < 0.0f
+    || eepromValuesNew.PGain > 200.0f
+    || eepromValuesNew.IGain < 0.0f
+    || eepromValuesNew.IGain > 99.9f
+    #endif
+    || eepromValuesNew.HPower > 3000
+    || eepromValuesNew.Preheat > 40000
+    )
   {
     LOG_ERROR(errMsg);
     return false;
   }
 
+  int16_t count = 0;
+  count = sizeof(eepromValuesNew);
+
+  /* Check if new and old data is equal*/
+  //memcmp ? maybe
+  {
+    const uint8_t* newDataC, * oldDataC;
+    newDataC = (uint8_t*)&eepromValuesNew;
+    oldDataC = (uint8_t*)&eepromMetadata + offsetof(eepromMetadata_t, values);
+    bool equal = true;
+    for (int i = 0; i < count;i++, newDataC++, oldDataC++)
+    {
+      if (*newDataC != *oldDataC)
+      {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) return true;
+  }
+
   /* Saving the values struct + validation and versioning metadata */
-  eepromMetadata.timestamp = millis();
   eepromMetadata.version = EEPROM_DATA_VERSION;
-  eepromMetadata.values = eepromValuesNew;
+  eepromMetadata.timestamp = millis();
   eepromMetadata.versionTimestampXOR = eepromMetadata.timestamp ^ eepromMetadata.version;
-  for (uint8_t i=0;i<64;i++)EEPROM.write(2048+i, *(flowData+i));
-  EEPROM.put(0, eepromMetadata);
+
+  /* Update of existing data*/
+  count = sizeof(eepromMetadata); //size of metadata object
+  uint16_t *eepromMetadataP = (uint16_t*)&eepromMetadata; //pointer of half word to metadata object
+  uint16_t offset = 0;
+  uint16_t* newEepromValues = (uint16_t*)&eepromValuesNew; //pointer of half word to values object
+  uint16_t valuesoffset = offsetof(eepromMetadata_t, values) / 2;  //start position of EEPROM values in metadata object
+  uint16_t valuesoffsetEnd = offsetof(eepromMetadata_t, versionTimestampXOR) / 2; //end of EEPROM values in metadata object
+
+  /*maybe this check unnecessary because of structure alignment */
+#if 0
+  uint16_t* newData;
+  if (count % 2) //odd size of struct
+  {
+    if (((uint8_t*)newData + count - 1) != ((uint8_t*)oldData + count - 1))
+      //update is neccessary 
+      EEPROM.update(offset + count / 2, (uint16_t) * ((uint8_t*)newData + count - 1)); //pointer to last address of structure
+    count--;
+  }
+#endif
+
+  for (; count; count = count - 2, ++offset)
+  {
+    if ((offset >= (valuesoffset)) && (offset < (valuesoffsetEnd)))
+    {
+      if (*eepromMetadataP != *newEepromValues) //check eeprom values modification
+      {
+        EEPROM.write(offset, *newEepromValues);
+      }
+      newEepromValues++;
+    }
+    else // update metadata 
+    {
+      EEPROM.update(offset, *eepromMetadataP);
+    }
+    eepromMetadataP++;
+  }
+  eepromMetadata.values = eepromValuesNew;
 
   return true;
 }
 
 void eepromInit(void) {
+
+  //sets 0 to structures padding bytes
+  memset(&eepromMetadata, 0, sizeof(eepromMetadata));
+
   // initialiaze defaults on memory
   eepromMetadata.values = getEepromDefaults();
-
+  EEPROM.init();
   // read version
   uint16_t version;
   EEPROM.get(0, version);
 
   // load appropriate version (including current)
   bool readSuccess = false;
-  bool invalidflow = false;
-  for (uint8_t i=0;i<64;i++) 
-  {
-    *(flowData+i)=EEPROM.read(2048+i);
-    if(*(flowData+i)> 250) invalidflow = true;
-  }
-  if (invalidflow)
-  {   uint8_t tmp[64]  =  {4*9 , 4* 11 , 4* 10, 4*10,4* 10, 4* 3, 4* 1,4* 1, 4*1 ,4*1, 4*5, 4*14 , 4*22,4* 9, 4*2, 4*21,4*23, 4*21, 4*18, 4*17, 4*13, 4*12, 4*10, 4* 10, 4*10};
-      for (uint8_t i=0;i<64;i++) *(flowData+i) = tmp[i];
-  }
   if (version < EEPROM_DATA_VERSION && legacyEepromDataLoaders[version] != nullptr) {
     readSuccess = (*legacyEepromDataLoaders[version])(eepromMetadata.values);
-  } else {
+  }
+  else {                                                          
     readSuccess = loadCurrentEepromData(eepromMetadata.values);
+    defaultData = false;
   }
 
   if (!readSuccess) {
     LOG_ERROR("SECU_CHECK FAILED! Applying defaults! eepromMetadata.version=%d", version);
     eepromMetadata.values = getEepromDefaults();
+    defaultData = true;
   }
 
   if (!readSuccess || version != EEPROM_DATA_VERSION) {
-    eepromWrite(eepromMetadata.values);
+    eepromMetadata.version = EEPROM_DATA_VERSION;
+    eepromMetadata.timestamp = millis();
+    eepromMetadata.versionTimestampXOR = eepromMetadata.timestamp ^ eepromMetadata.version;
+    EEPROM.put(0, eepromMetadata);
   }
 }
 
