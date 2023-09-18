@@ -27,7 +27,7 @@ ShotSnapshot buildShotSnapshot(uint32_t timeInShot, const SensorState& state, Cu
 //------------------------------ Phase ---------------------------------//
 //----------------------------------------------------------------------//
 float Phase::getTarget(uint32_t timeInPhase, const ShotSnapshot& stateAtStart) const {
-  long transitionTime = fmax(0L, target.time);
+  uint32_t transitionTime = fmax(0L, target.time);
   float startValue = target.start > 0.f
     ? target.start
     : type == PHASE_TYPE::PHASE_TYPE_FLOW ? stateAtStart.pumpFlow : stateAtStart.pressure;
@@ -60,7 +60,7 @@ inline bool predictTargerAchieved(const float targetValue, const float currentVa
   return secondsRemaining < reactionTime ? true : false;
 }
 
-bool PhaseStopConditions::isReached(SensorState& state, long timeInShot, ShotSnapshot stateAtPhaseStart) const {
+bool PhaseStopConditions::isReached(SensorState& state, uint32_t timeInShot, ShotSnapshot stateAtPhaseStart) const {
   auto stopOn = this;
   uint32_t timeInPhase = timeInShot - stateAtPhaseStart.timeInShot;
   float flow = state.weight > 0.4f ? state.smoothedWeightFlow : state.smoothedPumpFlow;

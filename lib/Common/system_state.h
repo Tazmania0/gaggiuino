@@ -2,8 +2,17 @@
 #ifndef SYSTEM_STATE_H
 #define SYSTEM_STATE_H
 
+enum class OperationMode {
+  BREW_AUTO = 0,
+  BREW_MANUAL = 1,
+  FLUSH = 2,
+  DESCALE = 3,
+  STEAM = 4,
+  FLUSH_AUTO = 5,
+};
+
 struct SystemState {
-  bool startupInitFinished;
+  bool startupInitFinished = false;
   bool heaterState;
 };
 

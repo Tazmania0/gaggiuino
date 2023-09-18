@@ -35,14 +35,14 @@ struct PhaseStopConditions {
   float weight = -1; //example: when pushed weight >0 stop this phase)
   float waterPumpedInPhase = -1;
 
-  bool isReached(SensorState& state, long timeInShot, ShotSnapshot stateAtPhaseStart) const;
+  bool isReached(SensorState& state, uint32_t timeInShot, ShotSnapshot stateAtPhaseStart) const;
 };
 
 struct Transition {
   float start;
   float end;
   TransitionCurve curve;
-  long time;
+  uint32_t time;
 
   Transition(): start(-1), end(-1), curve(TransitionCurve::INSTANT), time(0) {}
   Transition(float targetValue, TransitionCurve curve = TransitionCurve::INSTANT, long time = 0):  start(-1), end(targetValue), curve(curve), time(time) {}
@@ -65,7 +65,7 @@ struct Phase {
 };
 
 struct GlobalStopConditions {
-  long time = -1;
+  uint32_t time = -1;
   float weight = -1;
   float waterPumped = -1;
 
