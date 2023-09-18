@@ -4,29 +4,30 @@
 
 #include <Arduino.h>
 
-#define EEPROM_DATA_VERSION 12
+#define EEPROM_DATA_VERSION 13
 
-#define EEPROM_METADATA_T(__eepromValues_tName) \
-  {                                             \
-    uint16_t version;                           \
-    unsigned long timestamp;                    \
-    struct __eepromValues_tName values;         \
-    uint32_t versionTimestampXOR;               \
+#define EEPROM_METADATA_T(__eepromValues_tName)         \
+  {                                                     \
+ volatile   uint16_t version;                           \
+ volatile   unsigned long timestamp;                    \
+    struct __eepromValues_tName values;                 \
+ volatile   uint32_t versionTimestampXOR;               \
   }
 
 struct eepromMetadata_t EEPROM_METADATA_T(eepromValues_t);
 
-#define EEPROM_METADATA_LOADER(__eepromDataVersion, __eepromMetadata_tName, __upgradeSchema_fName)  \
-  (eepromValues_t & targetValues)                                                                   \
-  {                                                                                                 \
-    __eepromMetadata_tName eepromMetadata;                                                          \
-    EEPROM.get(0, eepromMetadata);                                                                  \
-    uint32_t XOR = eepromMetadata.timestamp ^ eepromMetadata.version;                               \
-    if (eepromMetadata.version != __eepromDataVersion || eepromMetadata.versionTimestampXOR != XOR) \
-    {                                                                                               \
-      return false;                                                                                 \
-    }                                                                                               \
-    return __upgradeSchema_fName(targetValues, eepromMetadata.values);                              \
+#define EEPROM_METADATA_LOADER(__eepromDataVersion, __eepromMetadata_tName, __upgradeSchema_fName)       \
+  (eepromValues_t & targetValues)                                                                        \
+  {                                                                                                      \
+    __eepromMetadata_tName eepromMetadata /*  ={.timestamp =0, .versionTimestampXOR=0 } */;              \
+    memset(&eepromMetadata, 0, sizeof(eepromMetadata));                                                  \
+    EEPROM.get(0, eepromMetadata);                                                                       \
+    volatile uint32_t XOR = eepromMetadata.timestamp ^ eepromMetadata.version;                           \
+    if (eepromMetadata.version != __eepromDataVersion || eepromMetadata.versionTimestampXOR != XOR)      \
+    {                                                                                                    \
+      return false;                                                                                      \
+    }                                                                                                    \
+    return __upgradeSchema_fName(targetValues, eepromMetadata.values);                                   \
   }
 
 bool (*legacyEepromDataLoaders[EEPROM_DATA_VERSION])(eepromValues_t &);
