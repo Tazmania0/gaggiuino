@@ -136,29 +136,36 @@ namespace {
     defaultData.bGain = 42.0f;
     defaultData.bTimeConstant = 2000;
     defaultData.bDelay = 12;
-    defaultData.HPower = 1200;
+
     defaultData.PGain = 0.7f;
     defaultData.IGain = 29.0f;
     #endif
+    #ifdef PREDICTIVE_POWER
+    defaultData.HPower = 1200;
     defaultData.Preheat = 8000; //8 seconds preheat time
     defaultData.powerfactor = 34000 / 1200;
+    #endif
 #else
     #ifdef HAVE_PID
     defaultData.bGain = 31.5f;
     defaultData.bTimeConstant = 3500;
     defaultData.bDelay = 20;
-    defaultData.HPower = 900;
     defaultData.PGain = 1.2f;
     defaultData.IGain = 27.0f;
     #endif
+    #ifdef PREDICTIVE_POWER
+    defaultData.HPower = 900;
     defaultData.Preheat = 12000; //12 seconds preheat time
     defaultData.powerfactor = 34000 / 900;
+    #endif
 #endif
+    #ifdef PREDICTIVE_POWER
     defaultData.brewPreheat = true;
     for (uint8_t i = 0; i < MAX_PROFILES; i++)
     {
       for (uint8_t j = 0; j < FLOWDATA; j++) defaultData.flowData[i][j] = j < 30 ? 40 : 0;
     }
+    #endif
     return defaultData;
   }
 
@@ -208,8 +215,10 @@ bool eepromWrite(eepromValues_t eepromValuesNew) {
     || eepromValuesNew.IGain < 0.0f
     || eepromValuesNew.IGain > 99.9f
     #endif
+    #ifdef PREDICTIVE_POWER
     || eepromValuesNew.HPower > 3000
     || eepromValuesNew.Preheat > 40000
+    #endif
     )
   {
     LOG_ERROR(errMsg);

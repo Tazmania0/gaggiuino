@@ -137,10 +137,12 @@ struct eepromValues_t {
   float PGain; //PI controller gain
   float IGain; //PI controller integration gain
   #endif 
+  #ifdef PREDICTIVE_POWER
   uint16_t HPower; //Heater power
   uint16_t Preheat; //preheat time
   bool brewPreheat; //brew preheat enabled
   uint8_t powerfactor; //power factor 34000 / Hpower
+  #endif //PREDICTIVE_POWER
 };
 
 void eepromInit(void);
@@ -149,5 +151,4 @@ struct eepromValues_t eepromGetDefaultValues(void);
 struct eepromValues_t eepromGetCurrentValues(void);
 
 #define ACTIVE_PROFILE(eepromValues) eepromValues.profiles[eepromValues.activeProfile]
-extern uint8_t* flowData;
 #endif
