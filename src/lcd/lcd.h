@@ -5,7 +5,15 @@
 #include <EasyNextionLibrary.h>
 #include "eeprom_data/eeprom_data.h"
 #include "../../lib/Common/system_state.h"
-
+#include "EEPROM.h"
+#ifdef PREDICTIVE_POWER
+#include "../functional/powerProfile.h"
+extern PowerProfile powerprofile;
+#endif
+#ifdef HAVE_PID
+#include "../functional/smithp.h"
+extern SmithPredictor heaterControl;
+#endif
 
 enum class NextionPage: byte {
   /* 00 */ Home,
@@ -68,6 +76,12 @@ void lcdBrewTimerStop(void);
 void lcdSetBrewTimer(int seconds);
 void lcdWarmupStateStop(void);
 
+#ifdef PREDICTIVE_POWER
+void  lcdSendFlowData(eepromValues_t & settings); 
+#endif 
+#ifdef HAVE_GAGGIA_V2
+void disableFlush();
+#endif
 /* Triggers */
 void lcdSaveSettingsTrigger(void);
 void lcdScalesTareTrigger(void);
@@ -78,5 +92,6 @@ void lcdQuickProfileSwitch(void);
 void lcdSaveProfileTrigger(void);
 void lcdResetSettingsTrigger(void);
 void lcdLoadDefaultProfileTrigger(void);
+void lcdSaveFlowDataTrigger(void);
 
 #endif

@@ -1,6 +1,6 @@
 /* 09:32 15/03/2023 - change triggering comment */
 #include "lcd.h"
-#include "pindef.h"
+//#include "pindef.h"
 #include "log.h"
 #include <Arduino.h>
 
@@ -30,9 +30,9 @@ uint32_t lcdEncodeLedSettings(bool state, bool disco, uint8_t r, uint8_t g, uint
 
 void lcdInit(void) {
   myNex.begin(115200);
- //try to send reset command first
- // myNex.writeStr("rest");
-  
+  //try to send reset command first
+  // myNex.writeStr("rest");
+
   while (!lcdCheckSerialInit("\x88\xFF\xFF\xFF", 4)) {
     LOG_VERBOSE("Connecting to Nextion LCD...");
     delay(5);
@@ -44,15 +44,28 @@ void lcdInit(void) {
 
 bool lcdCheckSerialInit(const char* expectedOutput, size_t expectedLen) {
   size_t receivedLen = 0;
-
+  uint32_t timeout = millis() + 2000;
+  bool reset = false;
   while (receivedLen < expectedLen) {
+    //if 2000ms timeout expires and no valid bytes received try to reset Nextion
+    if ((millis() > timeout) && (!reset) && (receivedLen < 1))
+    {
+      myNex.writeStr("rest");
+      reset = true;
+    }
     int receivedByte = myNex.readByte();
     if (receivedByte != -1) {
       if (receivedByte == expectedOutput[receivedLen]) {
         receivedLen++;
-      } else {
+      }
+      else {
         // Reset receivedLen if the received byte doesn't match
         receivedLen = 0;
+        if ((millis() > timeout) && (!reset))
+        {
+          myNex.writeStr("rest");
+          reset = true;
+        }
       }
     }
   }
@@ -166,28 +179,47 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeStr("home.qPf5.txt", eepromCurrentValues.profiles[4].name);
 
   // More brew settings
- myNex.writeNum("bckHome", eepromCurrentValues.homeOnShotFinish);
+  myNex.writeNum("bckHome", eepromCurrentValues.homeOnShotFinish);
   myNex.writeNum("basketPrefill", eepromCurrentValues.basketPrefill);
   myNex.writeNum("deltaState", eepromCurrentValues.brewDeltaState);
-  #ifdef BREW_PREHEAT
-  myNex.writeNum("brewPreheat",eepromCurrentValues.brewPreheat);
+   #ifdef PREDICTIVE_POWER
+  myNex.writeNum("brewPreheat", eepromCurrentValues.brewPreheat);
   #endif
- // myNex.writeNum("bS.btPreheat.val",eepromCurrentValues.brewPreheat);
 
-  // System settings
-  #ifdef DREAMSTEAM_GUI
+   // System settings
+#ifdef DREAMSTEAM_GUI
   myNex.writeNum("dreamSteam", eepromCurrentValues.dreamSteamEnabled);
-  #endif
+#endif
   myNex.writeNum("sT.steamSetPoint.val", eepromCurrentValues.steamSetPoint);
   myNex.writeNum("sT.offSet.val", eepromCurrentValues.offsetTemp);
   myNex.writeNum("sT.hpwr.val", eepromCurrentValues.hpwr);
+  #ifndef HAVE_PID
   myNex.writeNum("sT.mDiv.val", eepromCurrentValues.mainDivider);
   myNex.writeNum("sT.bDiv.val", eepromCurrentValues.brewDivider);
-
+  #else
+  //Smith predictor settings 
+  myNex.writeNum("sT.bG.val", eepromCurrentValues.bGain * 10.0f);
+  myNex.writeNum("sT.bTC.val", eepromCurrentValues.bTimeConstant);
+  myNex.writeNum("sT.bD.val", eepromCurrentValues.bDelay);
+  myNex.writeNum("sT.gT.val", eepromCurrentValues.PGain * 10.0f);
+  myNex.writeNum("sT.iT.val", eepromCurrentValues.IGain * 100.0f);
+  #endif
+  #ifdef PREDICTIVE_POWER
+  myNex.writeNum("sT.HP.val", eepromCurrentValues.HPower);
+  myNex.writeNum("sT.prT.val", eepromCurrentValues.Preheat / 1000);
+  #endif
   myNex.writeNum("sP.n1.val", eepromCurrentValues.lcdSleep);
   myNex.writeNum("sP.lc1.val", eepromCurrentValues.scalesF1);
   myNex.writeNum("sP.lc2.val", eepromCurrentValues.scalesF2);
   myNex.writeNum("sP.pump_zero.val", eepromCurrentValues.pumpFlowAtZero * 10000.f);
+
+  char tmp[13];
+  uint16_t writecnt = 0;
+  EEPROM.erases(&writecnt);
+  int check = snprintf(tmp, sizeof(tmp), "FLCNT\n %5u", writecnt);
+  if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
+    myNex.writeStr("sP.cnt.txt", tmp);
+  }
   myNex.writeNum("warmupState", eepromCurrentValues.warmupState);
 
   // Led
@@ -411,20 +443,64 @@ void lcdFetchBrewSettings(eepromValues_t &settings) {
   settings.homeOnShotFinish               = myNex.readNumber("bckHome");
   settings.basketPrefill                  = myNex.readNumber("basketPrefill");
   settings.brewDeltaState                 = myNex.readNumber("deltaState");
-  #ifdef BREW_PREHEAT
+  #ifdef PREDICTIVE_POWER
   settings.brewPreheat                    = myNex.readNumber("brewPreheat");
   #endif
 }
 
-void lcdFetchBoiler(eepromValues_t &settings) {
+void lcdFetchBoiler(eepromValues_t& settings) {
+
   #ifdef DREAMSTEAM_GUI
   settings.dreamSteamEnabled              = myNex.readNumber("dreamSteam");
   #endif
   settings.steamSetPoint                  = myNex.readNumber("sT.steamSetPoint.val");
   settings.offsetTemp                     = myNex.readNumber("sT.offSet.val");
   settings.hpwr                           = myNex.readNumber("sT.hpwr.val");
-  settings.mainDivider                    = myNex.readNumber("sT.mDiv.val");
-  settings.brewDivider                    = myNex.readNumber("sT.bDiv.val");
+  #ifndef HAVE_PID 
+  settings.mainDivider = myNex.readNumber("sT.mDiv.val");
+  settings.brewDivider = myNex.readNumber("sT.bDiv.val");
+  #else
+  float tempf = 0.0f;
+  uint16_t temp = 0U;
+  bool is_changed = false;
+  tempf = settings.bGain;
+  settings.bGain = myNex.readNumber("sT.bG.val") / 10.0f;
+  is_changed = tempf != settings.bGain ? true : false;
+
+  temp = settings.bTimeConstant;
+  settings.bTimeConstant = myNex.readNumber("sT.bTC.val");
+  is_changed = temp != settings.bTimeConstant ? true : false;
+
+
+  temp = settings.bDelay;
+  settings.bDelay = myNex.readNumber("sT.bD.val");
+  is_changed = temp != settings.bDelay ? true : false;
+
+  //update boiler model parameters
+  //disable change of boiler model parameters estimator is getting confused
+  //to check if turning pid off and on helps
+  //if(is_changed) heaterControl.setEstimatorParameter(settings.bGain,settings.bTimeConstant,settings.bDelay);
+
+  tempf = settings.PGain;
+  settings.PGain = myNex.readNumber("sT.gT.val") / 10.0f;
+  is_changed = tempf != settings.PGain ? true : false;
+
+  tempf = settings.IGain;
+  settings.IGain = myNex.readNumber("sT.iT.val") / 100.0f;
+  is_changed = tempf != settings.IGain ? true : false;
+
+  //update boiler model parameters
+  if (is_changed) heaterControl.SetTunings(settings.PGain, settings.IGain, 0.0f);
+  #endif
+  #ifdef PREDICTIVE_POWER
+  settings.HPower = myNex.readNumber("sT.HP.val");
+
+  powerprofile.flowCapacity(settings.HPower);
+
+  settings.powerfactor = 34000U / settings.HPower;
+
+  settings.Preheat = myNex.readNumber("sT.prT.val") * 1000;
+  #endif
 }
 
 void lcdFetchSystem(eepromValues_t &settings) {
@@ -478,7 +554,7 @@ void lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile)
 }
 
 uint8_t lcdGetSelectedProfile(void) {
-  uint8_t pId;
+  uint8_t pId = 0;
   int attempts = 2;
   do {
     if (attempts-- <= 0) {
@@ -605,6 +681,66 @@ void lcdSetBrewTimer(int seconds) {
 void lcdWarmupStateStop(void) {
   myNex.writeNum("warmupState", 0);
 }
+#ifdef PREDICTIVE_POWER
+/* Plots recorderd flow data in profile preview page*/
+void  lcdSendFlowData(eepromValues_t& settings) {
+  uint8_t flowSent;
+  //check if we are at correct page and FD variable is initialized with proper value
+  flowSent = myNex.readNumber("FD.val");
+  if ((flowSent == 0))
+  {
+    USART_LCD.flush();
+    uint16_t rowdata = 0;
+    uint8_t receivedbytes = 0;
+    char tmp[10];
+    //Transparent mode acknowledgment from Nextion
+    char TM[4] = { 0xFE,0xFF,0xFF,0xFF };
+    //Waveform 1,chanel 2, 320bytes
+    USART_LCD.write("addt 1,2,320\xFF\xFF\xFF");
+    USART_LCD.flush();
+    //Check for readiness  
+    while (receivedbytes < 4)
+    {
+      if (myNex.readByte() == TM[receivedbytes])
+        receivedbytes++;
+    }
+    for (uint8_t i = 0; (i < FLOWDATA) && (rowdata < 320); i++, rowdata += 8)
+    { //sends flow data zero hold 
+      //every point is approximately 250ms 
+      memset(&tmp, settings.flowData[settings.activeProfile][i] >> 2, 8);
+      USART_LCD.write(tmp, 8);
+    }
+    
+    //exit transparent mode 
+    TM[0] = 0xFD;
+    receivedbytes = 0;
+    while (receivedbytes < 4)
+    {
+      if (myNex.readByte() == TM[receivedbytes])
+        receivedbytes++;
+    }
+
+    //mark data sent 
+    myNex.writeNum("FD.val", 1);
+  }
+  //flush serial buffer 
+  USART_LCD.flush();
+}
+#endif
+
+#ifdef HAVE_GAGGIA_V2
+
+/*Disable Flush page for Gaggia v2*/
+void disableFlush()
+{
+  if(myNex.currentPageId == static_cast<int>(NextionPage::Flush))
+  {
+    myNex.writeStr("page cleanDescale");
+    myNex.writeStr("vis b1,0");
+  }
+ 
+}
+#endif
 
 void trigger1(void) { lcdSaveSettingsTrigger(); }
 void trigger2(void) { lcdScalesTareTrigger(); }
@@ -615,3 +751,6 @@ void trigger7(void) { lcdQuickProfileSwitch(); }
 void trigger8(void) { lcdSaveProfileTrigger(); }
 void trigger9(void) { lcdResetSettingsTrigger(); }
 void trigger10(void) { lcdLoadDefaultProfileTrigger(); }
+#ifdef PREDICTIVE_POWER
+void trigger11(void) { lcdSaveFlowDataTrigger(); }
+#endif
