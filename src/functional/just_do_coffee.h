@@ -9,6 +9,11 @@
 #include "sensors_state.h"
 #include <Arduino.h>
 
+#ifdef PREDICTIVE_POWER
+#include "functional/powerProfile.h"
+extern PowerProfile powerprofile;
+#endif //PREDICTIVE_POWER
+
 
 const uint32_t STEAM_TIMEOUT = 900000UL; // steam mode timeout
 const float MAX_WATER_TEMP = 105.f; // max temp allowed in hot water mode
@@ -34,7 +39,7 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState);
 void hotWaterMode(const SensorState &currentState);
 #ifdef PREDICTIVE_POWER
 //void predictivePower(const SensorState &currentState, float delta, int *factor1, int *factor2, bool *brewSet);
-void predictivePower(const SensorState &currentState, float delta, const uint32_t pulseLength);
+void predictivePower(const SensorState &currentState, float delta, const eepromValues_t &eepromvalues);
 #endif
 #ifdef HAVE_PID
 extern float pidSetpoint;
