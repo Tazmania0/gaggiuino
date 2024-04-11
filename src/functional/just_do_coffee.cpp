@@ -71,6 +71,10 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
     #endif  
       setBoilerOn();
     } else {
+      #ifdef PREDICTIVE_POWER //switch to proportional control during preheat phase
+      if(!systemState.preheatPhase)
+      {
+      #endif  
       int HPWR_LOW = runningCfg.hpwr / runningCfg.mainDivider;
       // Calculating the boiler heating power range based on the below input values
       #ifdef HAVE_GAGGIA_V2 
@@ -97,6 +101,9 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
         #endif   
         setBoilerOff();
       }
+    #ifdef PREDICTIVE_POWER  
+    } //if(!systemState.preheatPhase)
+    #endif
     }
     #else //HAVE_PID 
       
@@ -117,7 +124,7 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
   }
   setSteamBoilerRelayOff();
 }
-
+#ifndef HAVE_PID
 void pulseHeaters(const uint32_t pulseLength, const int factor_1, const int factor_2, const bool brewActive) {
   static uint32_t heaterWave;
   static bool heaterState;
@@ -131,7 +138,7 @@ void pulseHeaters(const uint32_t pulseLength, const int factor_1, const int fact
     heaterWave=millis();
   }
 }
-
+#endif
 //#############################################################################################
 //################################____STEAM_POWER_CONTROL____##################################
 //#############################################################################################
@@ -182,9 +189,15 @@ void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState) {
 /*Water mode and all that*/
 void hotWaterMode(const SensorState &currentState) {
   closeValve();
+  #ifndef HAVE_GAGGIA_V2 
   setPumpToRawValue(80);
+  #else
+  setPumpToRawValue(50);
+  #endif
+  #ifndef HAVE_PID
   if (currentState.temperature < MAX_WATER_TEMP) setBoilerOn();
   else setBoilerOff();
+  #endif
 }
 
 //#############################################################################################
@@ -267,27 +280,3 @@ void hotWaterMode(const SensorState &currentState) {
   }
 }
 #endif //PREDICTIVE_POWER
-void slowPWM(const uint32_t pulseLength, uint8_t dutyCycle)
-{
-  static byte heaterState = LOW;
-  static unsigned long lastSwitchTime = 0;
-
-  unsigned long onTime = (dutyCycle * pulseLength) / 100;
-  unsigned long offTime = pulseLength - onTime;
-
-  unsigned long currentTime = millis();
-
-  if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
-  {
-    lastSwitchTime = currentTime;
-    heaterState = LOW;
-    setBoilerOff();
-  }
-  if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
-  {
-    lastSwitchTime = currentTime;
-    heaterState = HIGH;
-    setBoilerOn();
-  }
- // digitalWrite(outputPin, outputState);
-}
