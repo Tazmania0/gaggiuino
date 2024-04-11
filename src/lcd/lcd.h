@@ -94,4 +94,44 @@ void lcdResetSettingsTrigger(void);
 void lcdLoadDefaultProfileTrigger(void);
 void lcdSaveFlowDataTrigger(void);
 
+//Macro to set nth-bit
+/* 
+Set single bit at pos to '1' by generating a mask
+in the proper bit location and ORing (|) x with the mask. 
+*/
+#define SET_BIT_VAL(x, pos) (x |= (1U << pos))
+
+//Macro to clear nth-bit
+/* 
+Set single bit at pos to '0' by generating a mask
+in the proper bit location and Anding x with the mask. 
+*/
+#define CLEAR_BIT_VAL(x, pos) (x &= (~(1U<< pos)))
+
+//Macro to toggle nth-bit
+/*
+Set single bit at pos to '1' by generating a mask
+in the proper bit location and ex-ORing x with the mask. 
+*/
+#define TOGGLE_BIT_VAL(x, pos) x ^= (1U<< pos)
+
+//Macro to check nth-bit
+/*
+Set single bit at pos to '1' by generating a mask
+in the proper bit location and Anding x with the mask.
+It evaluates 1 if a bit is set otherwise 0.
+*/
+#define CHECK_BIT_VAL(x, pos) (x & (1UL << pos) )
+
+enum NextionFlags 
+{
+  warmupState = 0,
+  stopOnWeightState,
+  homeOnShotFinish,
+  brewDeltaState,
+  basketPrefill,
+  brewPreheat,
+  noPreheat,
+  noPID
+};
 #endif
