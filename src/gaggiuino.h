@@ -36,10 +36,15 @@
 #define REFRESH_FLOW_EVERY      50 // Flow refresh interval (ms)
 #define HEALTHCHECK_EVERY       30000 // System checks happen every 30sec
 #define BOILER_FILL_START_TIME  3000UL // Boiler fill start time - 3 sec since system init.
+#ifdef HAVE_GAGGIA_V2
+#define BOILER_FILL_TIMEOUT     15000UL // Boiler fill timeout - 15sec since system init.
+#else
 #define BOILER_FILL_TIMEOUT     8000UL // Boiler fill timeout - 8sec since system init.
+#endif
 #define BOILER_FILL_SKIP_TEMP   85.f // Boiler fill skip temperature threshold
 #ifdef HAVE_GAGGIA_V2
     #define SYS_PRESSURE_IDLE  6.0f // System pressure threshold at idle
+    #define MAINTAIN_SYS_PRESSURE 2.5f //Gaggia V2 and other machine with spring valve maintain boiler pressure for costency
 #else
     #define SYS_PRESSURE_IDLE  0.7f // System pressure threshold at idle
 #endif
@@ -61,12 +66,15 @@ enum class OPERATION_MODES {
   OPMODE_pressureBasedPreinfusionAndFlowProfile
 } ;
 
-//Some consts
-#ifndef LEGO_VALVE_RELAY
-const float calibrationPressure = 2.f;
-#else
-const float calibrationPressure = 0.65f;
+// If not defined in the extra_defines.ini use default range
+#if not defined(TOF_START) || not defined(TOF_END)
+#define TOF_START 6u
+#define TOF_END 130u
 #endif
+const uint16_t tofStartValue = TOF_START; // Tof offset when tank is full
+const uint16_t tofEndValue = TOF_END; // Tof offset when tank is nearly empty
+
+//Some consts
 const float SafetyTemperature=165.0f; // Gaggia v2 thermal fuse is 168.0f set value lower than that
 
 //Timers
@@ -78,11 +86,17 @@ unsigned long thermoTimer;
 unsigned long scalesTimer;
 unsigned long flowTimer;
 unsigned long steamTime;
-#ifdef BREW_PREHEAT_1
+#ifdef PREDICTIVE_POWER
 unsigned long brewpreheatTimer;
-#define BREW_PREHEAT_TIME 12000
+#ifdef HAVE_PID
 float preheatPower = 0.0f;
 #endif
+#endif
+
+#ifdef HAVE_GAGGIA_V2
+unsigned long AuxPumpActionTimer = 0U; 
+#endif
+
 //scales vars
 Measurements weightMeasurements(4);
 
@@ -100,35 +114,21 @@ float previousSmoothedPumpFlow;
 
 static void sysHealthCheck(float pressureThreshold);
 #ifdef HAVE_PID
-
+namespace PIDTimer{
 HardwareTimer* _timerP;
 uint8_t _timerChannelP;
 uint16_t _timerPeriodP;
+}
 volatile unsigned long onTime = 0;
 volatile unsigned long offTime = 1000;
 
 uint32_t taskmillis=0;
 
 
-//const float Gain = 12.5f;
-//const float Gain = 6.f;
-//const float TimeConstant = 750.0f; //Boiler Time Constant
-
-const float deadTime = 20000.0f; // Heater dead time ms
-//const uint32_t sampleTime = 250; // Sample time 
-//const float kp=18.0f,ki=0.005f,kd=0.0f;
-//const float kp=35.0f,ki=0.02f,kd=0.000f;
-//const float kp=40.0f,ki=0.0002f,kd=0.000f; //working
-const float kp=10.0f,ki=0.0002f,kd=0.000f; //testing
-//const float kp=1.0f,ki=0.000f,kd=0.000f;
 float pidInput,pidOutput,pidSetpoint;
-//uint32_t PIDlastMillis = 0;
-uint32_t steadyState;
-//calculated time and gain constant 
-const float TimeConstant = 3500.0f; //Boiler Time Constant
-//calculated gain around 30-32
-const float Gain = 31.5f;
-uint8_t* flowData;
-#endif
 
+uint32_t timestamp;
+
+#endif
+bool defaultData = false;
 #endif
