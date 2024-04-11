@@ -8,148 +8,129 @@
 
 
 SmithPredictor::SmithPredictor() {
-  // SmithPredictor( _a1,  _a1,  _b1,  _deadTime,  _SampleTime,  Input,  Output,  Setpoint,  Kp,  Ki,  Kd,  POn,  _ControllerDirection);
+  // SmithPredictor( _a1,  _a1,  _b1,  _deadTime,  _sampleTime,  Input,  Output,  Setpoint,  Kp,  Ki,  Kd,  POn,  _ControllerDirection);
 }
 
 
 // Constructor. Predictor parameters, Links the PID to Input, Output, Setpoint, initial tuning parameters and control modes. 
-SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime, uint32_t _SampleTime,
-  float* _Input, float* _Output, float* _Setpoint, float Kp, float Ki, float Kd,
+SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime, uint32_t _sampleTime,
+  float* _input, float* _output, float* _setpoint, float Kp, float Ki, float Kd,
   QuickPID::pMode pmode /*=pMode::pOnError */,
   QuickPID::dMode dmode /*=dMode::dOnMeas */,
   QuickPID::iAwMode iawmode /* = iAwMode::iAwCondition */,
-  QuickPID::Action action /*=Action::direct*/) : QuickPID(&pidInput, _Output, _Setpoint, Kp, Ki, Kd, pmode, dmode, iawmode, action) {
+  QuickPID::Action action /*=Action::direct*/) : QuickPID(&pidinput, _output, _setpoint, Kp, Ki, Kd, pmode, dmode, iawmode, action) {
 
   a1 = _a1;
   a2 = _a2;
   b1 = _b1;
-  deadTime = _deadTime;
-  SampleTime = _SampleTime;						//default Controller Sample Time is 0.1 seconds
-  Input = _Input;
-  Output = _Output;
-  Setpoint = _Setpoint;
+  deadTime = _deadTime > 0 ? _deadTime : deadTime;
+  SampleTime = _sampleTime;						//default Controller Sample Time is 0.1 seconds
+  Input = _input;
+  Output = _output;
+  Setpoint = _setpoint;
 
-  buffer_size = deadTime / _SampleTime;
-  buffer = (float*)calloc(buffer_size, sizeof(float));
-  if ((buffer == NULL))
-  {
-    buffer_size = 0;
-  }
+  SmithPredictor::setBuffer();
 
   QuickPID::SetOutputLimits(0, 255);		//default output limit corresponds to
-                                        //the arduino pwm limits
+  //the arduino pwm limits
 
-  QuickPID::SetSampleTimeUs(_SampleTime * 1000);
+  QuickPID::SetSampleTimeUs(_sampleTime * 1000);
 
   // QuickPID::SetControllerDirection(action);
   // QuickPID::SetTunings(Kp, Ki, Kd);
 
-  lastTime = millis() - _SampleTime;
+  lastTime = millis() - _sampleTime;
 
 }
 
 // Constructor. // Constructor. Predictor parameters - gain, time constant, dead time and sample time, Links the PID to Input, Output, Setpoint, initial tuning parameters and control modes. 
-SmithPredictor::SmithPredictor(float gain, float TimeConstant, float _deadTime, uint32_t _SampleTime,
-  float* _Input, float* _Output, float* _Setpoint, float Kp, float Ki, float Kd,
+SmithPredictor::SmithPredictor(float gain, float TimeConstant, float _deadTime, uint32_t _sampleTime,
+  float* _input, float* _output, float* _setpoint, float Kp, float Ki, float Kd,
   QuickPID::pMode pmode /*=pMode::pOnError*/,
   QuickPID::dMode dmode /*=dMode::dOnMeas */,
   QuickPID::iAwMode iawmode /*= iAwMode::iAwCondition*/,
-  QuickPID::Action action /*=Action::direct*/) : QuickPID(&pidInput, _Output, _Setpoint, Kp, Ki, Kd, pmode, dmode, iawmode, action) {
+  QuickPID::Action action /*=Action::direct*/) : QuickPID(&pidinput, _output, _setpoint, Kp, Ki, Kd, pmode, dmode, iawmode, action) {
   if (TimeConstant < 0) TimeConstant = -TimeConstant;
 
 #ifdef EXACT_EXP
-  b1 = -exp(-(float)_SampleTime / (1000.0f * TimeConstant));
+  b1 = -exp(-(float)_sampleTime / (1000.0f * TimeConstant));
 #else
-  b1 = -(1.0f - _SampleTime / (1000 * TimeConstant));
+  b1 = -(1.0f - _sampleTime / (1000 * TimeConstant));
 #endif
   a1 = gain * (1.0f + b1) / 2.0f;
   a2 = a1;
 
-  deadTime = _deadTime;
-  SampleTime = _SampleTime;						//default Controller Sample Time is 0.1 seconds
-  Input = _Input;
-  Output = _Output;
-  Setpoint = _Setpoint;
+  deadTime = _deadTime > 0 ? _deadTime : deadTime;
+  SampleTime = _sampleTime;
+  Input = _input;
+  Output = _output;
+  Setpoint = _setpoint;
 
-  buffer_size = deadTime / _SampleTime;
-  buffer = (float*)calloc(buffer_size, sizeof(float));
-  if ((buffer == NULL))
-  {
-    buffer_size = 0;
-  }
+  SmithPredictor::setBuffer();
 
-  //QuickPID(&pidInput, _Output, _Setpoint,  Kp, Ki,  Kd, action);
+  //QuickPID(&pidInput, _output, _setpoint,  Kp, Ki,  Kd, action);
   QuickPID::SetOutputLimits(0, 255);		//default output limit corresponds to
   //the arduino pwm limits
-  QuickPID::SetSampleTimeUs(_SampleTime * 1000);
+  QuickPID::SetSampleTimeUs(_sampleTime * 1000);
 
   // QuickPID::SetControllerDirection(action);
   // QuickPID::SetTunings(Kp, Ki, Kd);
 
-  lastTime = millis() - _SampleTime;
+  lastTime = millis() - _sampleTime;
 
 }
 
 
 // Overload constructor links the PID to Input, Output, Setpoint, tuning parameters and control Action.
-SmithPredictor::SmithPredictor(float gain, float TimeConstant, float _deadTime, uint32_t _SampleTime,
-  float* _Input, float* _Output, float* _Setpoint, float Kp, float Ki, float Kd, QuickPID::Action action) : QuickPID(&pidInput, _Output, _Setpoint, Kp, Ki, Kd, action) {
+SmithPredictor::SmithPredictor(float gain, float TimeConstant, float _deadTime, uint32_t _sampleTime,
+  float* _input, float* _output, float* _setpoint, float Kp, float Ki, float Kd, QuickPID::Action action) : QuickPID(&pidinput, _output, _setpoint, Kp, Ki, Kd, action) {
   if (TimeConstant < 0) TimeConstant = -TimeConstant;
 #ifdef EXACT_EXP
-  b1 = -exp(-(float)_SampleTime / (1000.0f * TimeConstant));
+  b1 = -exp(-(float)_sampleTime / (1000.0f * TimeConstant));
 #else
-  b1 = -(1.0f - _SampleTime / (1000 * TimeConstant));
+  b1 = -(1.0f - _sampleTime / (1000 * TimeConstant));
 #endif
   a1 = gain * (1.0f + b1) / 2.0f;
   a2 = a1;
 
-  deadTime = _deadTime;
-  SampleTime = _SampleTime;						//default Controller Sample Time is 0.1 seconds
-  Input = _Input;
-  Output = _Output;
-  Setpoint = _Setpoint;
+  deadTime = _deadTime > 0 ? _deadTime : deadTime;
+  SampleTime = _sampleTime;
+  Input = _input;
+  Output = _output;
+  Setpoint = _setpoint;
 
-  buffer_size = deadTime / _SampleTime;
-  buffer = (float*)calloc(buffer_size, sizeof(float));
-  if ((buffer == NULL))
-  {
-    buffer_size = 0;
-  }
+  SmithPredictor::setBuffer();
 
-  //QuickPID(&pidInput, _Output, _Setpoint,  Kp, Ki,  Kd, action);
+  //QuickPID(&pidInput, _output, _setpoint,  Kp, Ki,  Kd, action);
   QuickPID::SetOutputLimits(0, 255);		//default output limit corresponds to
   //the arduino pwm limits
-  QuickPID::SetSampleTimeUs(_SampleTime * 1000);
+  QuickPID::SetSampleTimeUs(_sampleTime * 1000);
 
   // QuickPID::SetControllerDirection(action);
   // QuickPID::SetTunings(Kp, Ki, Kd);
 
-  lastTime = millis() - _SampleTime;
+  lastTime = millis() - _sampleTime;
 }
 
 // Overload constructor links the PID to Input, Output, Setpoint, tuning parameters and control Action.
-SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime, uint32_t _SampleTime,
-  float* _Input, float* _Output, float* _Setpoint, float Kp, float Ki, float Kd, QuickPID::Action action) : QuickPID(&pidInput, _Output, _Setpoint, Kp, Ki, Kd, action) {
+SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime, uint32_t _sampleTime,
+  float* _input, float* _output, float* _setpoint, float Kp, float Ki, float Kd, QuickPID::Action action) : QuickPID(&pidinput, _output, _setpoint, Kp, Ki, Kd, action) {
   a1 = _a1;
   a2 = _a2;
   b1 = _b1;
-  deadTime = _deadTime;
-  SampleTime = _SampleTime;						//default Controller Sample Time is 0.1 seconds
-  Input = _Input;
-  Output = _Output;
-  Setpoint = _Setpoint;
+  deadTime = _deadTime > 0 ? _deadTime : deadTime;
+  SampleTime = _sampleTime;
+  Input = _input;
+  Output = _output;
+  Setpoint = _setpoint;
 
-  buffer_size = deadTime / SampleTime;
-  buffer = (float*)calloc(buffer_size, sizeof(float));
-  if ((buffer == NULL))
-  {
-    buffer_size = 0;
-  }
+  SmithPredictor::setBuffer();
+
   QuickPID::SetOutputLimits(0, 255);				//default output limit corresponds to
   //the arduino pwm limits
-  SampleTime = _SampleTime;						    	//default Controller Sample Time is 0.1 seconds
+  SampleTime = _sampleTime;						    	//default Controller Sample Time is 0.1 seconds
 
-  QuickPID::SetSampleTimeUs(_SampleTime * 1000);
+  QuickPID::SetSampleTimeUs(_sampleTime * 1000);
 
   QuickPID::SetControllerDirection(action);
   QuickPID::SetTunings(Kp, Ki, Kd);
@@ -158,14 +139,65 @@ SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime,
 
 }
 
+// Overload constructor links the PID to Input, Output, Setpoint, tuning parameters and control Action.
+SmithPredictor::SmithPredictor(
+  float* _input, float* _output, float* _setpoint, float Kp, float Ki, float Kd, QuickPID::Action action) : QuickPID(&pidinput, _output, _setpoint, Kp, Ki, Kd, action) {
+
+  //default Controller Sample Time is 0.1 seconds
+  Input = _input;
+  Output = _output;
+  Setpoint = _setpoint;
 
 
+  QuickPID::SetOutputLimits(0, 255);				//default output limit corresponds to
+  //the arduino pwm limits
+  SampleTime = 100;						    	//default Controller Sample Time is 0.1 seconds
+
+  QuickPID::SetSampleTimeUs(SampleTime * 1000);
+
+  QuickPID::SetControllerDirection(action);
+  QuickPID::SetTunings(Kp, Ki, Kd);
+
+  lastTime = millis() - SampleTime;
+
+}
+
+bool SmithPredictor::setBuffer() {
+  bool result = true;
+
+  if (buffer == NULL) //buffer not initalized 
+  {
+    buffer_size = deadTime / SampleTime;
+    //buffer = buffer_size ? (float*)calloc(buffer_size, sizeof(float)) : NULL;
+    buffer = buffer_size ? static_cast<float*>(calloc(buffer_size, sizeof(float))) : NULL;
+  }
+  else //buffer initalized 
+  {
+    free(buffer); //freeup buffer momory
+    buffer_size = deadTime / SampleTime;
+   // buffer = buffer_size ? (float*)calloc(buffer_size, sizeof(float)) : NULL;
+    buffer = buffer_size ? static_cast<float*>(calloc(buffer_size, sizeof(float))) : NULL;
+    index = 0; //rewind index
+  }
+  if ((buffer == NULL))
+  {
+    buffer_size = 0;
+    result = false;
+  }
+  return result;
+
+}
 void SmithPredictor::setEstimatorParameter(float _a1, float _a2, float _b1, float _deadTime) {
   if (_deadTime < 0) return;
   a1 = _a1;
   a2 = _a2;
   b1 = _b1;
-  deadTime = _deadTime;
+  if (deadTime != _deadTime)
+  {
+    deadTime = _deadTime > 0 ? _deadTime : deadTime;
+    SmithPredictor::setBuffer();
+  }
+
 }
 
 void SmithPredictor::setEstimatorParameter(float gain, float TimeConstant, float _deadTime) {
@@ -178,9 +210,39 @@ void SmithPredictor::setEstimatorParameter(float gain, float TimeConstant, float
 #endif
   a1 = gain * (1.0f + b1) / 2.0f;
   a2 = a1;
-  deadTime = _deadTime;
+  //update buffer if deadtime changes
+  if (deadTime != _deadTime)
+  {
+    deadTime = _deadTime > 0 ? _deadTime : deadTime;
+    SmithPredictor::setBuffer();
+  }
 }
 
+void SmithPredictor::setEstimatorParameter(float gain, float TimeConstant, float _deadTime, uint32_t _sampleTime) {
+  if (TimeConstant < 0.0f) TimeConstant = -TimeConstant;
+  if (_deadTime < 0.0f) return;
+#ifdef EXACT_EXP
+  b1 = -exp(-(float)SampleTime / (1000.0f * TimeConstant));
+#else
+  b1 = -(1.0f - SampleTime / (1000 * TimeConstant));
+#endif
+  a1 = gain * (1.0f + b1) / 2.0f;
+  a2 = a1;
+
+  //if dead time or sample time changes update buffer
+  if (deadTime != _deadTime || SampleTime != _sampleTime)
+  {
+    deadTime = _deadTime > 0 ? _deadTime : deadTime;
+    SampleTime = _sampleTime;
+    SmithPredictor::setBuffer();
+  }
+
+  QuickPID::SetSampleTimeUs(_sampleTime * 1000);
+
+}
+/*predictor() *****************************************************************
+Compute predictor(model) output value
+******************************************************************************/
 
 float SmithPredictor::predictor(float Input) {
   predictorOutput = a2 * Input + a1 * lastPredictorInput - b1 * lastPredictorOutput;
@@ -188,12 +250,23 @@ float SmithPredictor::predictor(float Input) {
   lastPredictorOutput = predictorOutput;
   return predictorOutput;
 }
-void SmithPredictor::SetSampleTime(uint32_t _SampleTime) {
-  if (_SampleTime < 0) return;
-  SampleTime = _SampleTime;
+
+/*SetSampleTime() *****************************************************************
+Set model and PID sample time. Initialize buffer if it is not initialized
+******************************************************************************/
+void SmithPredictor::SetSampleTime(uint32_t _sampleTime) {
+
+  if (SampleTime != _sampleTime)
+  {
+    SampleTime = _sampleTime;
+    if (buffer != NULL)  SmithPredictor::setBuffer();
+  }
   QuickPID::SetSampleTimeUs(SampleTime * 1000);
 }
 
+/*Compute() *****************************************************************
+Compute predictor model output and PID control 
+******************************************************************************/
 bool SmithPredictor::Compute() {
 
   if (mode == Control::manual) return false;
@@ -201,26 +274,25 @@ bool SmithPredictor::Compute() {
   uint32_t now = millis();
   uint32_t timeChange = (now - lastTime);
   if (mode == Control::timer || timeChange >= SampleTime)
- // if (timeChange >= SampleTime)
+    // if (timeChange >= SampleTime)
   {
     if (buffer_size != 0)
     {
       float buf = predictor(*Output);
-      pidInput = *Input - delayData(buf) + buf;
+      pidinput = *Input - delayData(buf) + buf;
     }
-    else pidInput = *Input;
+    else pidinput = *Input;
 
     QuickPID::Compute();
     lastTime = now;
     return true;
   }
   else return false;
-  //   return false;
 
 }
 
 bool SmithPredictor::SetInitalConditions(float initialValue) {
-  int i = 0;
+  uint16_t i = 0;
   while (i < buffer_size)
   {
     *(buffer + i) = initialValue;
@@ -230,9 +302,10 @@ bool SmithPredictor::SetInitalConditions(float initialValue) {
   return i ? true : false;
 
 }
+
 /*delayData() *****************************************************************
-Get predictor value deadTime seconds ago and sets current predictor value
-returns input value in case of unsuccsefull buffer allocation
+Get predictor value deadTime seconds ago and sets current predictor value.
+Returns input value in case of unsuccsefull buffer allocation
 ******************************************************************************/
 float SmithPredictor::delayData(float input) {
   float result = 0.0f;
@@ -274,7 +347,7 @@ void SmithPredictor::SetMode(uint8_t Mode) {
   {
     QuickPID::SetMode((Mode) ? Control::timer : Control::manual);
     mode = (Control)Mode;
-   
+
   }
 }
 
@@ -285,13 +358,13 @@ void SmithPredictor::SetMode(Control Mode) {
   }
   if (Mode == Control::toggle) {
     QuickPID::SetMode((mode == Control::manual) ? Control::timer : Control::manual);
-    mode = (mode == Control::manual) ? Control::automatic : Control::manual; 
+    mode = (mode == Control::manual) ? Control::automatic : Control::manual;
   }
   else
   {
-    QuickPID::SetMode(((Mode== Control::automatic)||(Mode == Control::timer) ) ? Control::timer : Control::manual);
+    QuickPID::SetMode(((Mode == Control::automatic) || (Mode == Control::timer)) ? Control::timer : Control::manual);
     mode = Mode;
-   
+
   }
 }
 /* GetPredictor()*************************************************************
@@ -299,4 +372,28 @@ void SmithPredictor::SetMode(Control Mode) {
 ******************************************************************************/
 float SmithPredictor::GetPredictor() {
   return lastPredictorOutput;
+}
+
+/* ResetPredictor()*************************************************************
+  Reset predictor and time delay buffer
+******************************************************************************/
+void SmithPredictor::ResetPredictor()
+{
+ lastPredictorInput = 0.0f;
+ lastPredictorOutput = 0.0f;
+ /* and sets buffer data to 0.0f */
+ SetInitalConditions(0.0f);
+}
+
+/* Delay data Buffer allocation  check*/
+bool SmithPredictor::isBufferAllocated()
+{
+  return buffer_size ? true : false;
+}
+
+/* Destructor */
+SmithPredictor::~SmithPredictor()
+{
+  /* Free buffer*/
+  if(buffer != NULL) free(buffer);
 }
