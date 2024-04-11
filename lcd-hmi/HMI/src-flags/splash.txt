@@ -1,0 +1,70 @@
+Page splash
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Postinitialize Event
+            crcrest 1,splash.w
+            if(crcval!=640)
+            {
+                page 0
+            }
+        
+Text t0
+    Attributes
+        ID                 : 2
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : build
+        Max. Text Size     : 30
+    
+Text build_version
+    Attributes
+        ID                 : 3
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 30
+    
+Picture p0
+    Attributes
+        ID               : 1
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+    
+Progress Bar loadBar
+    Attributes
+        ID               : 4
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        Value            : 0
+    
+Timer tm0
+    Attributes
+        ID         : 5
+        Scope      : local
+        Period (ms): 80
+        Enabled    : yes
+    
+    Events
+        Timer Event
+            loadBar.val+=2
+            if(loadBar.val>=99)
+            {
+                page home
+            }
+        

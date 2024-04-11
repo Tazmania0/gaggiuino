@@ -1,0 +1,340 @@
+Page bM
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Preinitialize Event
+            printh 23 02 50 04
+            vis p1,0
+            n1.val=currentTemp
+            h0.val=h0.minval
+            //Mode handling
+            if(targetState==1)
+            {
+                modeSelect=9
+            }else if(flushState==1)
+            {
+                modeSelect=5
+            }else if(descaleState==1)
+            {
+                modeSelect=6
+            }else if(ppManualState==1)
+            {
+                modeSelect=3
+            }else if(piState==0&&ppState==0)
+            {
+                modeSelect=0
+            }else if(piState==1&&ppState==0)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1)
+                {
+                    modeSelect=7
+                }else
+                {
+                    modeSelect=1
+                }
+            }else if(piState==0&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(ppType==1)
+                {
+                    modeSelect=8
+                }else
+                {
+                    modeSelect=2
+                }
+            }else if(piState==1&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1&&ppType==0)
+                {
+                    modeSelect=10
+                }else if(piFlowState==1&&ppType==1)
+                {
+                    modeSelect=11
+                }else if(piFlowState==0&&ppType==1)
+                {
+                    modeSelect=12
+                }else
+                {
+                    modeSelect=4
+                }
+            }else
+            {
+                modeSelect=0
+            }
+        
+        Page Exit Event
+            prevPage=dp
+            popupMSG.returnid.val=dp
+        
+Variable (int32) va0
+    Attributes
+        ID   : 16
+        Scope: local
+        Value: 0
+    
+Number n0
+    Attributes
+        ID                 : 8
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Value              : 0
+    
+Number n1
+    Attributes
+        ID                 : 9
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Value              : 93
+    
+XFloat pressure
+    Attributes
+        ID                 : 21
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Value              : 0
+    
+XFloat flow
+    Attributes
+        ID                 : 22
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Value              : 0
+    
+XFloat mlPerSec
+    Attributes
+        ID                 : 23
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Value              : 0
+    
+Text t3
+    Attributes
+        ID                 : 3
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Seconds
+        Max. Text Size     : 10
+    
+Text t7
+    Attributes
+        ID                 : 4
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Temp °C
+        Max. Text Size     : 50
+    
+Text t9
+    Attributes
+        ID                 : 5
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : ml/s
+        Max. Text Size     : 50
+    
+Text t6
+    Attributes
+        ID                 : 6
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Pressure
+        Max. Text Size     : 50
+    
+Text t8
+    Attributes
+        ID                 : 7
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Weight(g)
+        Max. Text Size     : 50
+    
+Text t5
+    Attributes
+        ID                 : 12
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text weight
+    Attributes
+        ID                 : 19
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 0.0
+        Max. Text Size     : 10
+    
+Text t0
+    Attributes
+        ID                 : 20
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Flow(g/s)
+        Max. Text Size     : 50
+    
+Picture p0
+    Attributes
+        ID               : 2
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+    
+Picture p1
+    Attributes
+        ID               : 10
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+    
+Slider h0
+    Attributes
+        ID               : 13
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        Position         : 0
+        Upper range limit: 130
+        Lower range limit: 0
+    
+    Events
+        Touch Press Event
+            mlPerSec.val=h0.val
+        
+        Touch Release Event
+            mlPerSec.val=h0.val
+        
+Button b2
+    Attributes
+        ID               : 1
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            ppManualState=0
+            page home
+        
+Button b1
+    Attributes
+        ID               : 17
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : Auto
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            ppManualState=0
+            page prevPage
+        
+Button b0
+    Attributes
+        ID               : 18
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : Manual
+        Max. Text Size   : 10
+    
+Timer tm0
+    Attributes
+        ID         : 11
+        Scope      : local
+        Period (ms): 1000
+        Enabled    : yes
+    
+    Events
+        Timer Event
+            if(n0.val<=59&&timerState==1)
+            {
+                p0.pic++
+                n0.val++
+                t3.txt="Seconds"
+            }else if(n0.val>59&&n0.val<99&&timerState==1)
+            {
+                p0.pic++
+                n0.val++
+                tm2.en=1
+                t3.txt="Seconds"
+            }else
+            {
+                n0.val=0
+                p0.pic=0
+                tm2.en=0
+                vis p1,0
+            }
+        
+Timer tm1
+    Attributes
+        ID         : 14
+        Scope      : local
+        Period (ms): 50
+        Enabled    : yes
+    
+    Events
+        Timer Event
+            // Updating the system data
+            n1.val=currentTemp
+        
+Timer tm2
+    Attributes
+        ID         : 15
+        Scope      : local
+        Period (ms): 500
+        Enabled    : no
+    
+    Events
+        Timer Event
+            if(n0.val>va0.val)
+            {
+                vis p1,1
+                va0.val=n0.val
+            }else
+            {
+                vis p1,0
+                va0.val=0
+            }
+        

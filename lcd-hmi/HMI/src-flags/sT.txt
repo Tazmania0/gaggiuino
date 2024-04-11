@@ -1,0 +1,676 @@
+Page sT
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Preinitialize Event
+            printh 23 02 50 07
+            //Mode handling
+            if(targetState==1)
+            {
+                modeSelect=9
+            }else if(flushState==1)
+            {
+                modeSelect=5
+            }else if(descaleState==1)
+            {
+                modeSelect=6
+            }else if(ppManualState==1)
+            {
+                modeSelect=3
+            }else if(piState==0&&ppState==0)
+            {
+                modeSelect=0
+            }else if(piState==1&&ppState==0)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1)
+                {
+                    modeSelect=7
+                }else
+                {
+                    modeSelect=1
+                }
+            }else if(piState==0&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(ppType==1)
+                {
+                    modeSelect=8
+                }else
+                {
+                    modeSelect=2
+                }
+            }else if(piState==1&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1&&ppType==0)
+                {
+                    modeSelect=10
+                }else if(piFlowState==1&&ppType==1)
+                {
+                    modeSelect=11
+                }else if(piFlowState==0&&ppType==1)
+                {
+                    modeSelect=12
+                }else
+                {
+                    modeSelect=4
+                }
+            }else
+            {
+                modeSelect=0
+            }
+            noPID.val=flags>>7&1 //noPID
+            if(noPID.val==1)
+            { //boiler gains frame
+            //tsw t16,0
+            t16.pco=48664
+            //tsw iT,0
+            iT.pco=48664
+            //tsw gT,0
+            gT.pco=48664
+            //tsw bD,0
+            bD.pco=48664
+            t2.txt="Main DIV"
+            t10.txt="Brew DIV"
+            bG.vvs1=0
+            //vis t1,0
+            //vis t2,0
+            //vis t10,0
+            //vis t6,0
+            //vis bG,0
+            //vis bTC,0
+            //vis bD,0
+            //Pid Parameters frame
+            //vis t9,0
+            //vis t8,0
+            //vis t16,0
+            //vis iT,0
+            //vis gT,0
+            //vis t13,0
+            //vis prT,0
+            //vis t14,0
+            //vis t15,0
+            //vis HP,0
+            }
+            noPreh.val=flags>>6&1
+            if(noPreh.val==1)
+            {
+            HP.pco=48664
+            prT.pco=48664
+            }
+        
+        Postinitialize Event
+            //values checking
+            //setPoint range of 10 to 120
+            if(setPoint.val<10)
+            {
+                setPoint.val=10
+            }
+            if(setPoint.val>120)
+            {
+                setPoint.val=120
+            }
+            //Steam Stepoint values 100-150
+            if(steamSetPoint.val<100)
+            {
+                steamSetPoint.val=100
+            }
+            if(steamSetPoint.val>150)
+            {
+                steamSetPoint.val=150
+            }
+            //Offset temperature 0 - 30
+            if(offSet.val>30)
+            {
+                offSet.val=30
+            }
+            if(offSet.val<0)
+            {
+                offSet.val=0
+            }
+            //boiler Gain 0 -
+            if(bG.val<0)
+            {
+                bG.val=0
+            }
+            // Boiler time constant  10 -
+            if(noPID.val==0&&bTC.val<10)
+            {
+                bTC.val=10
+            }
+            if(noPID.val==1&&bTC.val>10)
+            {
+                bTC.val=10
+            }
+            //boiler heater delay 0 - 60
+            if(bD.val<0)
+            {
+                bD.val=0
+            }
+            if(bD.val>60)
+            {
+                bD.val=60
+            }
+            //Pid Gain term 0 - 200
+            if(gT.val<0)
+            {
+                gT.val=0
+            }
+            if(gT.val>2000)
+            {
+                gT.val=2000
+            }
+            if(iT.val<0)
+            {
+                iT.val=0
+            }
+            if(iT.val>9999)
+            {
+                iT.val=9999
+            }
+            //heater PWM period
+            if(hpwr.val<300)
+            {
+                hpwr.val=300
+            }
+            if(hpwr.val>3000)
+            {
+                hpwr.val=3000
+            }
+            //Heater power 200 - 3000
+            if(HP.val<200)
+            {
+                HP.val=200
+            }
+            if(HP.val>3000)
+            {
+                HP.val=3000
+            }
+            if(prT.val>bD.val&&noPID.val==0)
+            {
+                prT.val=bD.val-2
+            }
+            if(prT.val<0)
+            {
+                prT.val=0
+            }
+            //if PID is disabled sets values to -1
+            if(noPID.val==1)
+            {
+                bD.val=-1
+                gT.vvs1=0
+                gT.val=-1
+                iT.vvs1=0
+                iT.val=-1
+            }
+            //if Preheat is disabled sets values to -1
+            if(noPreh.val==1)
+            {
+                HP.val=-1
+                prT.val=-1
+            }
+        
+        Page Exit Event
+            prevPage=dp
+            popupMSG.returnid.val=dp
+        
+Variable (int32) noPID
+    Attributes
+        ID   : 34
+        Scope: local
+        Value: 0
+    
+Variable (int32) noPreh
+    Attributes
+        ID   : 35
+        Scope: local
+        Value: 0
+    
+Number setPoint
+    Attributes
+        ID                 : 14
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 10
+    
+Number offSet
+    Attributes
+        ID                 : 15
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 7
+    
+Number hpwr
+    Attributes
+        ID                 : 16
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 1000
+    
+Number steamSetPoint
+    Attributes
+        ID                 : 19
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 0
+    
+Number bD
+    Attributes
+        ID                 : 21
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 20
+    
+    Events
+        Touch Press Event
+            if(noPID.val==1)
+            {
+                popupMSG.t0.txt="PID support not enabled in \rfirmware, recompile with \rDHAVE_PID!"
+                page popupMSG
+            }
+        
+Number bTC
+    Attributes
+        ID                 : 25
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 2000
+    
+Number HP
+    Attributes
+        ID                 : 29
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 1200
+    
+    Events
+        Touch Press Event
+            if(noPreh.val==1)
+            {
+                popupMSG.t0.txt="Preheat support not enabled\rin firmware, recompile with \rDPREDICTIVE_POWER!"
+                page popupMSG
+            }
+        
+Number prT
+    Attributes
+        ID                 : 31
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 12
+    
+    Events
+        Touch Press Event
+            if(noPreh.val==1)
+            {
+                popupMSG.t0.txt="Preheat support not enabled\rin firmware, recompile with \rDPREDICTIVE_POWER!"
+                page popupMSG
+            }
+        
+XFloat iT
+    Attributes
+        ID                 : 24
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 2
+    
+    Events
+        Touch Press Event
+            if(noPID.val==1)
+            {
+                popupMSG.t0.txt="PID support not enabled in \rfirmware, recompile with \rDHAVE_PID!"
+                page popupMSG
+            }
+        
+XFloat bG
+    Attributes
+        ID                 : 27
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 300
+    
+XFloat gT
+    Attributes
+        ID                 : 32
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 100
+    
+    Events
+        Touch Press Event
+            if(noPID.val==1)
+            {
+                popupMSG.t0.txt="PID support not enabled in \rfirmware, recompile with \rDHAVE_PID!"
+                page popupMSG
+            }
+        
+Text t12
+    Attributes
+        ID                 : 1
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Boiler Power Control
+        Max. Text Size     : 20
+    
+Text t1
+    Attributes
+        ID                 : 2
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 1
+    
+Text t13
+    Attributes
+        ID                 : 3
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text t7
+    Attributes
+        ID                 : 4
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text t0
+    Attributes
+        ID                 : 8
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text t3
+    Attributes
+        ID                 : 9
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Water °
+        Max. Text Size     : 50
+    
+Text t2
+    Attributes
+        ID                 : 11
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : B.Gain
+        Max. Text Size     : 11
+    
+Text t8
+    Attributes
+        ID                 : 12
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : I.term
+        Max. Text Size     : 50
+    
+Text t11
+    Attributes
+        ID                 : 13
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : HPWR
+        Max. Text Size     : 10
+    
+Text t5
+    Attributes
+        ID                 : 18
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Steam °
+        Max. Text Size     : 50
+    
+Text t4
+    Attributes
+        ID                 : 20
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Offset
+        Max. Text Size     : 50
+    
+Text t6
+    Attributes
+        ID                 : 22
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : B.Delay
+        Max. Text Size     : 50
+    
+Text t9
+    Attributes
+        ID                 : 23
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : K.term
+        Max. Text Size     : 10
+    
+Text t10
+    Attributes
+        ID                 : 26
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : B.TCon
+        Max. Text Size     : 11
+    
+Text t14
+    Attributes
+        ID                 : 28
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Power
+        Max. Text Size     : 10
+    
+Text t15
+    Attributes
+        ID                 : 30
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Preheat
+        Max. Text Size     : 10
+    
+Text t16
+    Attributes
+        ID                 : 33
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : INFO
+        Max. Text Size     : 10
+    
+    Events
+        Touch Press Event
+            if(noPID.val==1)
+            {
+                popupMSG.t0.txt="PID support not enabled in \rfirmware, recompile with \rDHAVE_PID!"
+                page popupMSG
+            }
+        
+        Touch Release Event
+            page Tinfo
+        
+Button b2
+    Attributes
+        ID               : 5
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            page home
+        
+Button b0
+    Attributes
+        ID               : 6
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : Temp
+        Max. Text Size   : 10
+    
+Button b1
+    Attributes
+        ID               : 7
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : System
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            page sP
+        
+Button b4
+    Attributes
+        ID               : 10
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : SAVE
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            printh 23 02 54 01
+        
+Timer tm0
+    Attributes
+        ID         : 17
+        Scope      : local
+        Period (ms): 50
+        Enabled    : yes
+    
+    Events
+        Timer Event
+            //Mode handling
+            if(targetState==1)
+            {
+                modeSelect=9
+            }else if(flushState==1)
+            {
+                modeSelect=5
+            }else if(descaleState==1)
+            {
+                modeSelect=6
+            }else if(ppManualState==1)
+            {
+                modeSelect=3
+            }else if(piState==0&&ppState==0)
+            {
+                modeSelect=0
+            }else if(piState==1&&ppState==0)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1)
+                {
+                    modeSelect=7
+                }else
+                {
+                    modeSelect=1
+                }
+            }else if(piState==0&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(ppType==1)
+                {
+                    modeSelect=8
+                }else
+                {
+                    modeSelect=2
+                }
+            }else if(piState==1&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1&&ppType==0)
+                {
+                    modeSelect=10
+                }else if(piFlowState==1&&ppType==1)
+                {
+                    modeSelect=11
+                }else if(piFlowState==0&&ppType==1)
+                {
+                    modeSelect=12
+                }else
+                {
+                    modeSelect=4
+                }
+            }else
+            {
+                modeSelect=0
+            }
+        

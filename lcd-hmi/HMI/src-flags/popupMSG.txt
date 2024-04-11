@@ -1,0 +1,43 @@
+Page popupMSG
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Page Exit Event
+            t0.txt=""
+        
+Variable (int32) returnid
+    Attributes
+        ID   : 3
+        Scope: global
+        Value: 0
+    
+Text t0
+    Attributes
+        ID                 : 1
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 80
+    
+Timer tm0
+    Attributes
+        ID         : 2
+        Scope      : local
+        Period (ms): 1000
+        Enabled    : yes
+    
+    Events
+        Timer Event
+            page returnid.val
+        

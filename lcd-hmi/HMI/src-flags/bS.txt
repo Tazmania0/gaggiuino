@@ -1,0 +1,207 @@
+Page bS
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Preinitialize Event
+            printh 23 02 50 0A
+            //btGoHome.val=bckHome
+            btGoHome.val=flags>>2&1 //bckHome bit 2
+            //btTempDelta.val=deltaState
+            btTempDelta.val=flags>>3&1 //deltaState bit 3
+            //btPrefill.val=basketPrefill
+            btPrefill.val=flags>>4&1 //basket prefil bit 4
+            //btPreh.val=brewPreheat
+            tmp.val=flags>>6&1 //brew preheat support disabled check
+            if(tmp.val==0) //
+            {
+                btPreh.val=flags>>5&1
+            }else
+            {
+                vis t1,0
+                vis btPreh,0
+            }
+        
+        Page Exit Event
+            popupMSG.returnid.val=dp
+        
+Variable (int32) tmp
+    Attributes
+        ID   : 12
+        Scope: local
+        Value: 0
+    
+Text t8
+    Attributes
+        ID                 : 1
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : GENERAL
+        Max. Text Size     : 10
+    
+Text t4
+    Attributes
+        ID                 : 2
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Home On\r\nFinish
+        Max. Text Size     : 30
+    
+Text t0
+    Attributes
+        ID                 : 7
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Brew\r\nDelta\r\n
+        Max. Text Size     : 30
+    
+Text t2
+    Attributes
+        ID                 : 8
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Basket\r\nPrefill
+        Max. Text Size     : 50
+    
+Text t1
+    Attributes
+        ID                 : 10
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Brew\r\nPreheat
+        Max. Text Size     : 20
+    
+Button b2
+    Attributes
+        ID               : 4
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            page prevPage
+        
+Button b4
+    Attributes
+        ID               : 5
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : SAVE
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            printh 23 02 54 01
+        
+Dual-state Button btGoHome
+    Attributes
+        ID               : 3
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            //bckHome=btGoHome.val
+            //assign final flags value,
+            tmp.val=flags
+            tmp.val=1<<2|tmp.val //sets bit 2
+            tmp.val=1<<2^tmp.val //clears bit 2-- xor
+            tmp.val=btGoHome.val<<2|tmp.val //assign bit value
+            flags=tmp.val
+            //flags=1<<2|flags //sets bit 2
+            //flags=1<<2^flags //clears bit 2 -- xor
+            //flags=btGoHome.val<<2|flags //assign bit value
+        
+Dual-state Button btTempDelta
+    Attributes
+        ID               : 6
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            //deltaState=btTempDelta.val
+            tmp.val=flags
+            tmp.val=1<<3|tmp.val //sets bit 3
+            tmp.val=1<<3^tmp.val //clears bit 3-- xor
+            tmp.val=btTempDelta.val<<3|tmp.val //assign bit value
+            flags=tmp.val
+            //flags=1<<3|flags //sets bit 3
+            //flags=1<<3^flags //clears bit 3 -- xor
+            //flags=btTempDelta.val<<3|flags //assign bit value
+        
+Dual-state Button btPrefill
+    Attributes
+        ID               : 9
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            //basketPrefill=btPrefill.val
+            tmp.val=flags
+            tmp.val=1<<4|tmp.val //sets bit 4
+            tmp.val=1<<4^tmp.val //clears bit 4-- xor
+            tmp.val=btPrefill.val<<4|tmp.val //assign bit value
+            flags=tmp.val
+            //flags=1<<4|flags //sets bit 4
+            //flags=1<<4^flags //clears bit 4 -- xor
+            //flags=btPrefill.val<<4|flags //assign bit value
+        
+Dual-state Button btPreh
+    Attributes
+        ID               : 11
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            tmp.val=flags
+            tmp.val=1<<5|tmp.val //sets bit 5
+            tmp.val=1<<5^tmp.val //clears bit 5-- xor
+            tmp.val=btPreh.val<<5|tmp.val //assign bit value
+            flags=tmp.val
+            //flags=1<<5|flags //sets bit 2
+            //flags=1<<5^flags //clears bit 2 -- xor
+            //flags=btPreh.val<<5|flags //assign bit value
+        

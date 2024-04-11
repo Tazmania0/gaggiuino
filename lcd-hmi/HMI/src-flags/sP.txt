@@ -1,0 +1,340 @@
+Page sP
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Preinitialize Event
+            printh 23 02 50 08
+            //btWarmup.val=warmupState
+            btWarmup.val=flags&1
+            h0.val=dims
+            //Mode handling
+            if(targetState==1)
+            {
+                modeSelect=9
+            }else if(flushState==1)
+            {
+                modeSelect=5
+            }else if(descaleState==1)
+            {
+                modeSelect=6
+            }else if(ppManualState==1)
+            {
+                modeSelect=3
+            }else if(piState==0&&ppState==0)
+            {
+                modeSelect=0
+            }else if(piState==1&&ppState==0)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1)
+                {
+                    modeSelect=7
+                }else
+                {
+                    modeSelect=1
+                }
+            }else if(piState==0&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(ppType==1)
+                {
+                    modeSelect=8
+                }else
+                {
+                    modeSelect=2
+                }
+            }else if(piState==1&&ppState==1)
+            {
+                //loading the appropriate mode depending if flow or pressure ctrl is desired
+                if(piFlowState==1&&ppType==0)
+                {
+                    modeSelect=10
+                }else if(piFlowState==1&&ppType==1)
+                {
+                    modeSelect=11
+                }else if(piFlowState==0&&ppType==1)
+                {
+                    modeSelect=12
+                }else
+                {
+                    modeSelect=4
+                }
+            }else
+            {
+                modeSelect=0
+            }
+        
+        Page Exit Event
+            prevPage=dp
+            popupMSG.returnid.val=dp
+        
+Variable (int32) tmp
+    Attributes
+        ID   : 23
+        Scope: local
+        Value: 0
+    
+Number n1
+    Attributes
+        ID                 : 11
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 60
+    
+Number lc1
+    Attributes
+        ID                 : 12
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 4000
+    
+Number lc2
+    Attributes
+        ID                 : 15
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 4000
+    
+XFloat pump_zero
+    Attributes
+        ID                 : 17
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: 2
+        Value              : 24
+    
+Text t4
+    Attributes
+        ID                 : 1
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text t0
+    Attributes
+        ID                 : 5
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text t3
+    Attributes
+        ID                 : 7
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : LCD Sleep
+        Max. Text Size     : 50
+    
+Text t1
+    Attributes
+        ID                 : 8
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : 
+        Max. Text Size     : 10
+    
+Text t7
+    Attributes
+        ID                 : 9
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : LCD BRIGHTNESS
+        Max. Text Size     : 50
+    
+Text t5
+    Attributes
+        ID                 : 13
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : LC1 Factor
+        Max. Text Size     : 50
+    
+Text t6
+    Attributes
+        ID                 : 14
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : LC2 Factor
+        Max. Text Size     : 50
+    
+Text t8
+    Attributes
+        ID                 : 16
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : PUMP Zero
+        Max. Text Size     : 50
+    
+Text t2
+    Attributes
+        ID                 : 18
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Warmup
+        Max. Text Size     : 50
+    
+Text cnt
+    Attributes
+        ID                 : 22
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : FLCNT\r\n
+        Max. Text Size     : 12
+    
+Slider h0
+    Attributes
+        ID               : 10
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        Position         : 50
+        Upper range limit: 100
+        Lower range limit: 35
+    
+    Events
+        Touch Press Event
+            dims=h0.val
+        
+        Touch Release Event
+            dims=h0.val
+        
+Button b2
+    Attributes
+        ID               : 2
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            page home
+        
+Button b0
+    Attributes
+        ID               : 3
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : System
+        Max. Text Size   : 10
+    
+Button b1
+    Attributes
+        ID               : 4
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : Temp
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            page sT
+        
+Button b4
+    Attributes
+        ID               : 6
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : SAVE
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            printh 23 02 54 01
+        
+Button b3
+    Attributes
+        ID               : 20
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : LED Control
+        Max. Text Size   : 15
+    
+    Events
+        Touch Release Event
+            page led
+        
+Button b5
+    Attributes
+        ID               : 21
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : Reset to\r\ndefaults
+        Max. Text Size   : 35
+    
+    Events
+        Touch Release Event
+            printh 23 02 54 09
+        
+Dual-state Button btWarmup
+    Attributes
+        ID               : 19
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            //warmupState=btWarmup.val
+            tmp.val=flags
+            tmp.val=1<<0|tmp.val //sets bit 0
+            tmp.val=1<<0^tmp.val //clears bit 0-- xor
+            tmp.val=btWarmup.val<<0|tmp.val //assign bit value
+            flags=tmp.val
+            //flags=1<<0|flags //sets bit 0
+            //flags=1<<0^flags //clears bit 0-- xor
+            //flags=btWarmup.val<<0|flags //assign bit value
+        
