@@ -202,6 +202,16 @@ Text t2
         Text               : Warmup
         Max. Text Size     : 50
     
+Text cnt
+    Attributes
+        ID                 : 22
+        Scope              : global
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : FLCNT\r\n
+        Max. Text Size     : 12
+    
 Slider h0
     Attributes
         ID               : 10

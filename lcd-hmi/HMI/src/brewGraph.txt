@@ -136,7 +136,7 @@ Text t0
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Pressure
-        Max. Text Size     : 50
+        Max. Text Size     : 8
     
 Text t1
     Attributes
@@ -146,7 +146,7 @@ Text t1
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Flow(g/s)
-        Max. Text Size     : 50
+        Max. Text Size     : 9
     
 Text t2
     Attributes
@@ -156,7 +156,7 @@ Text t2
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Weight(g)
-        Max. Text Size     : 50
+        Max. Text Size     : 9
     
 Text t3
     Attributes
@@ -166,7 +166,7 @@ Text t3
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Temp°C
-        Max. Text Size     : 50
+        Max. Text Size     : 6
     
 Text weight
     Attributes
@@ -186,7 +186,7 @@ Text time_seconds
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : :
-        Max. Text Size     : 50
+        Max. Text Size     : 1
     
 Text tGauge
     Attributes
@@ -205,8 +205,8 @@ Text dNr
         Dragging           : 0
         Send Component ID  : disabled
         Associated Keyboard: none
-        Text               : newtxt
-        Max. Text Size     : 10
+        Text               : 3
+        Max. Text Size     : 3
     
 Picture p0
     Attributes
@@ -231,7 +231,7 @@ Button b0
         Send Component ID: disabled
         State            : unpressed
         Text             : 
-        Max. Text Size   : 10
+        Max. Text Size   : 1
     
     Events
         Touch Release Event
@@ -245,7 +245,7 @@ Button b2
         Send Component ID: disabled
         State            : unpressed
         Text             : 
-        Max. Text Size   : 10
+        Max. Text Size   : 1
     
     Events
         Touch Release Event

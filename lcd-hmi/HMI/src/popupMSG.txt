@@ -28,7 +28,7 @@ Text t0
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : 
-        Max. Text Size     : 20
+        Max. Text Size     : 60
     
 Timer tm0
     Attributes

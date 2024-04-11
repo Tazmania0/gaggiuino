@@ -13,6 +13,9 @@ Page graphPreview
     Events
         Preinitialize Event
             printh 23 02 50 0D
+            //while(FD.val==0)
+            //{
+            //}
             //draw this freaking graph with their dumbfuck framework
             //------------- dataset start ---------------
             piDS.val=0
@@ -216,33 +219,37 @@ Page graphPreview
             //------------------- dataset end-------------
         
         Postinitialize Event
-            // --- draw pi delimiter ----
-            line 0,53,piDS.val,53,GREEN
-            line 0,54,piDS.val,54,GREEN
-            line 0,55,piDS.val,55,GREEN
-            //xstr piDS.val-10,43,20,20,1,GREEN,0,1,1,3,"PI"
-            // --- draw soak delimiter ----
-            line piDS.val,53,skDS.val,53,BROWN
-            line piDS.val,54,skDS.val,54,BROWN
-            line piDS.val,55,skDS.val,55,BROWN
-            //xstr skDS.val-25,43,40,20,1,BROWN,0,1,1,3,"SOAK"
-            // --- draw ramp&hold delimiter
-            line skDS.val,53,hfDS.val,53,WHITE
-            line skDS.val,54,hfDS.val,54,WHITE
-            line skDS.val,55,hfDS.val,55,WHITE
-            // advanced stage
-            line hfDS.val,53,tpDS.val,53,WHITE
-            line hfDS.val,54,tpDS.val,54,WHITE
-            line hfDS.val,55,tpDS.val,55,WHITE
-            //line tpDS.val,53,pfDS.val,53,WHITE
-            //line tpDS.val,54,pfDS.val,54,WHITE
-            //line tpDS.val,55,pfDS.val,55,WHITE
-            //xstr hfDS.val-30,43,70,20,1,WHITE,0,1,1,3,"HOLD"
-            // draw profilig delimiter
-            line tpDS.val,53,320,53,64986
-            line tpDS.val,54,320,54,64986
-            line tpDS.val,55,320,55,64986
-            //xstr pfDS.val-40,43,70,20,1,BLUE,0,1,1,3,"PROFILING"
+            if(FD.val==1)
+            {
+                // --- draw pi delimiter ----
+                line 0,53,piDS.val,53,GREEN
+                line 0,54,piDS.val,54,GREEN
+                line 0,55,piDS.val,55,GREEN
+                //xstr piDS.val-10,43,20,20,1,GREEN,0,1,1,3,"PI"
+                // --- draw soak delimiter ----
+                line piDS.val,53,skDS.val,53,BROWN
+                line piDS.val,54,skDS.val,54,BROWN
+                line piDS.val,55,skDS.val,55,BROWN
+                //xstr skDS.val-25,43,40,20,1,BROWN,0,1,1,3,"SOAK"
+                // --- draw ramp&hold delimiter
+                line skDS.val,53,hfDS.val,53,WHITE
+                line skDS.val,54,hfDS.val,54,WHITE
+                line skDS.val,55,hfDS.val,55,WHITE
+                // advanced stage
+                line hfDS.val,53,tpDS.val,53,WHITE
+                line hfDS.val,54,tpDS.val,54,WHITE
+                line hfDS.val,55,tpDS.val,55,WHITE
+                //line tpDS.val,53,pfDS.val,53,WHITE
+                //line tpDS.val,54,pfDS.val,54,WHITE
+                //line tpDS.val,55,pfDS.val,55,WHITE
+                //xstr hfDS.val-30,43,70,20,1,WHITE,0,1,1,3,"HOLD"
+                // draw profilig delimiter
+                line tpDS.val,53,320,53,64986
+                line tpDS.val,54,320,54,64986
+                line tpDS.val,55,320,55,64986
+                //xstr pfDS.val-40,43,70,20,1,BLUE,0,1,1,3,"PROFILING"
+            }
+            doevents
         
         Page Exit Event
             popupMSG.returnid.val=dp
@@ -295,6 +302,12 @@ Variable (int32) tpDS
         Scope: local
         Value: 0
     
+Variable (int32) FD
+    Attributes
+        ID   : 17
+        Scope: local
+        Value: 0
+    
 Text t1
     Attributes
         ID                 : 9
@@ -303,7 +316,7 @@ Text t1
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Flow        -----
-        Max. Text Size     : 50
+        Max. Text Size     : 17
     
 Text t0
     Attributes
@@ -313,7 +326,7 @@ Text t0
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Pressure -----
-        Max. Text Size     : 50
+        Max. Text Size     : 15
     
 Text t2
     Attributes
@@ -323,7 +336,7 @@ Text t2
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : PI
-        Max. Text Size     : 50
+        Max. Text Size     : 3
     
 Text t3
     Attributes
@@ -333,7 +346,7 @@ Text t3
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : SOAK
-        Max. Text Size     : 50
+        Max. Text Size     : 5
     
 Text t4
     Attributes
@@ -343,7 +356,7 @@ Text t4
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : HOLD/ADV
-        Max. Text Size     : 50
+        Max. Text Size     : 8
     
 Text t5
     Attributes
@@ -353,7 +366,7 @@ Text t5
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : PROFILE
-        Max. Text Size     : 50
+        Max. Text Size     : 8
     
 Waveform s0
     Attributes
@@ -361,7 +374,7 @@ Waveform s0
         Scope            : local
         Dragging         : 0
         Send Component ID: disabled
-        Channel count    : 4
+        Channel count    : 3
     
 Button b0
     Attributes
@@ -376,4 +389,45 @@ Button b0
     Events
         Touch Release Event
             page prevPage
+        
+Timer tm0
+    Attributes
+        ID         : 18
+        Scope      : local
+        Period (ms): 50
+        Enabled    : yes
+    
+    Events
+        Timer Event
+            if(FD.val==1)
+            {
+                // --- draw pi delimiter ----
+                line 0,53,piDS.val,53,GREEN
+                line 0,54,piDS.val,54,GREEN
+                line 0,55,piDS.val,55,GREEN
+                //xstr piDS.val-10,43,20,20,1,GREEN,0,1,1,3,"PI"
+                // --- draw soak delimiter ----
+                line piDS.val,53,skDS.val,53,BROWN
+                line piDS.val,54,skDS.val,54,BROWN
+                line piDS.val,55,skDS.val,55,BROWN
+                //xstr skDS.val-25,43,40,20,1,BROWN,0,1,1,3,"SOAK"
+                // --- draw ramp&hold delimiter
+                line skDS.val,53,hfDS.val,53,WHITE
+                line skDS.val,54,hfDS.val,54,WHITE
+                line skDS.val,55,hfDS.val,55,WHITE
+                // advanced stage
+                line hfDS.val,53,tpDS.val,53,WHITE
+                line hfDS.val,54,tpDS.val,54,WHITE
+                line hfDS.val,55,tpDS.val,55,WHITE
+                //line tpDS.val,53,pfDS.val,53,WHITE
+                //line tpDS.val,54,pfDS.val,54,WHITE
+                //line tpDS.val,55,pfDS.val,55,WHITE
+                //xstr hfDS.val-30,43,70,20,1,WHITE,0,1,1,3,"HOLD"
+                // draw profilig delimiter
+                line tpDS.val,53,320,53,64986
+                line tpDS.val,54,320,54,64986
+                line tpDS.val,55,320,55,64986
+                //xstr pfDS.val-40,43,70,20,1,BLUE,0,1,1,3,"PROFILING"
+                tm0.en=0
+            }
         

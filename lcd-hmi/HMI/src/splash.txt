@@ -57,12 +57,12 @@ Timer tm0
     Attributes
         ID         : 5
         Scope      : local
-        Period (ms): 52
+        Period (ms): 80
         Enabled    : yes
     
     Events
         Timer Event
-            loadBar.val+=3
+            loadBar.val+=2
             if(loadBar.val>=99)
             {
                 page home

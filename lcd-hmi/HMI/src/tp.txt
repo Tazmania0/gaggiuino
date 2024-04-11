@@ -494,4 +494,5 @@ Timer tm0
             //  vis p0,0
             //  shwPic.val=0
             //}
+            //graphPreview.FD.val=0
         

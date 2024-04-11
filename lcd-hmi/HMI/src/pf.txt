@@ -512,4 +512,5 @@ Timer tm0
             {
                 page brewGraph
             }
+            //graphPreview.FD.val=0
         

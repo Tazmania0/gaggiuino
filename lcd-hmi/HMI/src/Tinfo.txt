@@ -1,0 +1,48 @@
+Page Tinfo
+    Attributes
+        ID                 : 0
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Locked             : no
+        Swide up page ID   : disabled
+        Swide down page ID : disabled
+        Swide left page ID : disabled
+        Swide right page ID: disabled
+    
+    Events
+        Preinitialize Event
+            printh 23 02 50 10
+        
+        Page Exit Event
+            popupMSG.returnid.val=dp
+        
+Scrolling Text g0
+    Attributes
+        ID                 : 2
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Boiler model parametes for Smith Predictor\r\nb.Gain - boiler gain (GC-42,GC V2-31.5,Silvia-38)\r\nb.TC - boiler  time constant \r\n          (GC - 2000, GC v2 - 3500, Silvia - 4800)\r\nb.Delay - delay of heater/boiler temperature rising\r\n         (GC - 10, GC v2 - 20, Silvia - 28)\r\nCONTROL PARAMETERS\r\nP.term, I.term - PI controller parameters\r\nP.term -  GC - 0.7, GC v2 - 1.2, Silvia - 1.1\r\nP.term -  GC - 29, GC v2 - 27, Silvia - 19 \r\nHPWR - heater slow PWM period (ms) \r\n           - 600 -5000\r\nPower - heater power (W)\r\n          (GC - 1200, GC V2 - 900, Silvia - 1100)\r\nPreheat - preheat time (s)\r\n          (GC - 8, GC V2 - 14, Silvia -18)
+        Max. Text Size     : 650
+    
+    Events
+        Touch Press Event
+            //Scroll enable toggle
+            g0.en=g0.en^1
+        
+Button b2
+    Attributes
+        ID               : 1
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 20
+    
+    Events
+        Touch Release Event
+            page prevPage
+        

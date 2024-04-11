@@ -16,6 +16,7 @@ Page bS
             btGoHome.val=bckHome
             btTempDelta.val=deltaState
             btPrefill.val=basketPrefill
+            btPreh.val=brewPreheat
         
         Page Exit Event
             popupMSG.returnid.val=dp
@@ -58,6 +59,16 @@ Text t2
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Basket\r\nPrefill
+        Max. Text Size     : 50
+    
+Text t1
+    Attributes
+        ID                 : 10
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Brew\r\nPreheat
         Max. Text Size     : 50
     
 Button b2
@@ -129,4 +140,18 @@ Dual-state Button btPrefill
     Events
         Touch Release Event
             basketPrefill=btPrefill.val
+        
+Dual-state Button btPreh
+    Attributes
+        ID               : 11
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            brewPreheat=btPreh.val
         
