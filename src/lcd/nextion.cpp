@@ -163,7 +163,14 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues) {
     myNex.writeNum("pf.pLim.val", ACTIVE_PROFILE(eepromCurrentValues).mfProfilingPressureRestriction * 10.f);
   }
   // Dose settings
+  #ifndef USE_NEXTION_FLAGS
   myNex.writeNum("shotState", ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState);
+  #else
+ // lcdWakeUp();
+  uint32_t flags = myNex.readNumber("flags");
+  ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState ?  SET_BIT_VAL(flags,NextionFlags::stopOnWeightState): CLEAR_BIT_VAL(flags,NextionFlags::stopOnWeightState);
+  myNex.writeNum("flags",flags);
+  #endif
   myNex.writeNum("dS.numDose.val", ACTIVE_PROFILE(eepromCurrentValues).shotDose * 10.f);
   myNex.writeNum("shotPreset", ACTIVE_PROFILE(eepromCurrentValues).shotPreset);
   myNex.writeNum("dS.numDoseForced.val", ACTIVE_PROFILE(eepromCurrentValues).shotStopOnCustomWeight * 10.f);
@@ -179,13 +186,15 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeStr("home.qPf5.txt", eepromCurrentValues.profiles[4].name);
 
   // More brew settings
+  #ifndef USE_NEXTION_FLAGS
   myNex.writeNum("bckHome", eepromCurrentValues.homeOnShotFinish);
   myNex.writeNum("basketPrefill", eepromCurrentValues.basketPrefill);
   myNex.writeNum("deltaState", eepromCurrentValues.brewDeltaState);
-   #ifdef PREDICTIVE_POWER
+  #ifdef PREDICTIVE_POWER
   myNex.writeNum("brewPreheat", eepromCurrentValues.brewPreheat);
   #endif
-
+  #endif
+  
    // System settings
 #ifdef DREAMSTEAM_GUI
   myNex.writeNum("dreamSteam", eepromCurrentValues.dreamSteamEnabled);
@@ -220,8 +229,9 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
     myNex.writeStr("sP.cnt.txt", tmp);
   }
+  #ifndef USE_NEXTION_FLAGS
   myNex.writeNum("warmupState", eepromCurrentValues.warmupState);
-
+  #endif
   // Led
   myNex.writeNum("ledNum",
     lcdEncodeLedSettings(
@@ -232,6 +242,35 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
       eepromCurrentValues.ledB
     )
   );
+  #ifdef USE_NEXTION_FLAGS
+  uint32_t flags = 0u;
+  #ifndef PREDICTIVE_POWER //bit 6
+  //flags = flags | 0b1000000; 
+  SET_BIT_VAL(flags,NextionFlags::noPreheat);
+  #else
+  //flags = flags | 0b100000; //bit 5
+  eepromCurrentValues.brewPreheat ?  SET_BIT_VAL(flags,NextionFlags::brewPreheat): flags;
+  #endif 
+
+  #ifndef HAVE_PID //bit 7
+  // flags = flags | 0b10000000;
+  SET_BIT_VAL(flags,NextionFlags::noPID);
+  #endif
+  //bit 4 
+  eepromCurrentValues.basketPrefill ?  SET_BIT_VAL(flags,NextionFlags::basketPrefill): flags;
+  //bit 3  
+  eepromCurrentValues.brewDeltaState ?  SET_BIT_VAL(flags,NextionFlags::brewDeltaState): flags;
+  //bit 2 
+  eepromCurrentValues.homeOnShotFinish ?  SET_BIT_VAL(flags,NextionFlags::homeOnShotFinish): flags;
+  //bit 1 shotState -- stopOnWeightState
+  //myNex.writeNum("shotState", ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState);
+  ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState ? SET_BIT_VAL(flags,NextionFlags::stopOnWeightState) : flags;
+  //bit 0 -- warmupState, 
+  // myNex.writeNum("warmupState", eepromCurrentValues.warmupState);
+  eepromCurrentValues.warmupState ? SET_BIT_VAL(flags,NextionFlags::warmupState) : flags;
+
+  myNex.writeNum("flags",flags);
+  #endif
 
   lcdUploadProfile(eepromCurrentValues);
 }
@@ -410,7 +449,11 @@ void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
 
 void lcdFetchDoseSettings(eepromValues_t::profile_t &profile) {
   // DOse settings
+  #ifndef USE_NEXTION_FLAGS
   profile.stopOnWeightState              = myNex.readNumber("shotState");
+  #else
+  profile.stopOnWeightState              = CHECK_BIT_VAL(myNex.readNumber("flags"),NextionFlags::stopOnWeightState);
+  #endif
   profile.shotDose                       = myNex.readNumber("dS.numDose.val") / 10.f;
   profile.shotStopOnCustomWeight         = myNex.readNumber("dS.numDoseForced.val") / 10.f;
   profile.shotPreset                     = myNex.readNumber("shotPreset");
@@ -440,12 +483,24 @@ void lcdFetchCurrentProfile(eepromValues_t & settings) {
 
 void lcdFetchBrewSettings(eepromValues_t &settings) {
   // More brew settings
+  #ifndef USE_NEXTION_FLAGS
   settings.homeOnShotFinish               = myNex.readNumber("bckHome");
   settings.basketPrefill                  = myNex.readNumber("basketPrefill");
   settings.brewDeltaState                 = myNex.readNumber("deltaState");
   #ifdef PREDICTIVE_POWER
   settings.brewPreheat                    = myNex.readNumber("brewPreheat");
   #endif
+  #else
+  lcdWakeUp();
+  uint32_t flags                          = myNex.readNumber("flags");
+  settings.homeOnShotFinish               = CHECK_BIT_VAL(flags,NextionFlags::homeOnShotFinish);
+  settings.basketPrefill                  = CHECK_BIT_VAL(flags,NextionFlags::basketPrefill);
+  settings.brewDeltaState                 = CHECK_BIT_VAL(flags,NextionFlags::brewDeltaState);
+  #ifdef PREDICTIVE_POWER
+  settings.brewPreheat                    = CHECK_BIT_VAL(flags,NextionFlags::brewPreheat);
+  #endif
+  #endif
+
 }
 
 void lcdFetchBoiler(eepromValues_t& settings) {
@@ -506,7 +561,11 @@ void lcdFetchBoiler(eepromValues_t& settings) {
 void lcdFetchSystem(eepromValues_t &settings) {
   // System settings
   settings.lcdSleep                       = myNex.readNumber("sP.n1.val"); // nextion sleep var
+  #ifndef USE_NEXTION_FLAGS
   settings.warmupState                    = myNex.readNumber("warmupState");
+  #else
+  settings.warmupState                    = CHECK_BIT_VAL(myNex.readNumber("flags"),NextionFlags::warmupState);
+  #endif
   settings.scalesF1                       = myNex.readNumber("sP.lc1.val");
   settings.scalesF2                       = myNex.readNumber("sP.lc2.val");
   settings.pumpFlowAtZero                 = myNex.readNumber("sP.pump_zero.val") / 10000.f;
@@ -679,7 +738,15 @@ void lcdSetBrewTimer(int seconds) {
 }
 
 void lcdWarmupStateStop(void) {
+  #ifdef USE_NEXTION_FLAGS
+  //without delay flags does not update properly 
+  delay(50);
+  uint32_t flags = myNex.readNumber("flags");
+  CLEAR_BIT_VAL(flags,NextionFlags::warmupState);
+  myNex.writeNum("flags",flags);
+  #else
   myNex.writeNum("warmupState", 0);
+  #endif
 }
 #ifdef PREDICTIVE_POWER
 /* Plots recorderd flow data in profile preview page*/
@@ -710,8 +777,7 @@ void  lcdSendFlowData(eepromValues_t& settings) {
       memset(&tmp, settings.flowData[settings.activeProfile][i] >> 2, 8);
       USART_LCD.write(tmp, 8);
     }
-    
-    //exit transparent mode 
+     //exit transparent mode 
     TM[0] = 0xFD;
     receivedbytes = 0;
     while (receivedbytes < 4)
@@ -719,7 +785,6 @@ void  lcdSendFlowData(eepromValues_t& settings) {
       if (myNex.readByte() == TM[receivedbytes])
         receivedbytes++;
     }
-
     //mark data sent 
     myNex.writeNum("FD.val", 1);
   }
@@ -729,8 +794,7 @@ void  lcdSendFlowData(eepromValues_t& settings) {
 #endif
 
 #ifdef HAVE_GAGGIA_V2
-
-/*Disable Flush page for Gaggia v2*/
+/* Disable Flush page for Gaggia v2 */
 void disableFlush()
 {
   if(myNex.currentPageId == static_cast<int>(NextionPage::Flush))
