@@ -3,7 +3,7 @@
 #include "../lcd/lcd.h"
 extern unsigned long steamTime;
 // inline static float TEMP_DELTA(float d) { return (d*DELTA_RANGE); }
-#ifndef HAVE_GAGGIA_V2 //Gaggia V2 classic boiler is 100ml, 0.75 C temperature drop on every ml added
+#ifndef HAVE_GAGGIA_V2 //Gaggia classic boiler is 100ml, 0.75 C temperature drop on every ml added
 inline static float TEMP_DELTA(float d, const SensorState &currentState) {
   return (
     d * (currentState.pumpFlow < 1.f
@@ -12,7 +12,7 @@ inline static float TEMP_DELTA(float d, const SensorState &currentState) {
     )
   );
 }
-#else //Gaggia classic boiler is 220ml, 0.35C temperature drop on every ml added 
+#else //Gaggia V2 classic boiler is 220ml, 0.35C temperature drop on every ml added 
 inline static float TEMP_DELTA(float d, const SensorState &currentState) {
   return (
     d * (currentState.pumpFlow < 1.f
@@ -94,9 +94,12 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
           {
             setPumpToRawValue(5);
             openValve();
-            delay(200);
-            setPumpOff();
-            closeValve();
+            systemState.auxPumpAction = true;
+            extern unsigned long AuxPumpActionTimer;
+            AuxPumpActionTimer = millis() + 200;
+          //    delay(200);
+          //  setPumpOff();
+          //  closeValve();
           }
         #endif   
         setBoilerOff();
@@ -106,16 +109,19 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
     #endif
     }
     #else //HAVE_PID 
-      
+    
      if ((sensorTemperature > (brewTempSetPoint + 4.0f)) && (brewTempSetPoint > 40.0f))
           {
             setPumpToRawValue(5);
             openValve();
-             delay(200);
-            setPumpOff();
-            closeValve();
+            systemState.auxPumpAction = true;
+            extern unsigned long AuxPumpActionTimer;
+            AuxPumpActionTimer = millis() + 200;
+          //    delay(200);
+          //  setPumpOff();
+          //  closeValve();
           }
-          
+       
   #endif //HAVE_PID  
 
   }
