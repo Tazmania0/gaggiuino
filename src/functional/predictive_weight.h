@@ -92,7 +92,11 @@ public:
     }
     #ifdef HAVE_GAGGIA_V2
     // Pressure has to cross the 5.5 bar threshold to opens meacanical grouphead valve
-    if (state.smoothedPressure < 5.5f) return;
+    #ifndef G2VALVE_PRESSURE 
+      #define G2VALVE_PRESSURE 4.5f 
+      #warning "Using default Gaggia mechanical valve pressure of 4.5bar"
+    #endif
+    if (state.smoothedPressure < (G2VALVE_PRESSURE + 1.0f)) return;
     #else
     // Pressure has to cross the 2 bar threshold.
     if (state.smoothedPressure < 2.1f) return;

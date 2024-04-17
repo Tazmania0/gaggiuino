@@ -44,7 +44,12 @@
 #define BOILER_FILL_SKIP_TEMP   85.f // Boiler fill skip temperature threshold
 #ifdef HAVE_GAGGIA_V2
     #define SYS_PRESSURE_IDLE  6.0f // System pressure threshold at idle
-    #define MAINTAIN_SYS_PRESSURE 2.5f //Gaggia V2 and other machine with spring valve maintain boiler pressure for costency
+    #ifndef G2VALVE_PRESSURE 
+      #define G2VALVE_PRESSURE 4.5f 
+      #warning "Using default Gaggia mechanical valve pressure of 4.5bar"
+    #endif   
+//    #define G2VALVE_PRESSURE 4.5f //Gaggia V2 mechanical valve opening pressure
+    #define MAINTAIN_SYS_PRESSURE max(0.5f, G2VALVE_PRESSURE - 2.0f)  //Gaggia V2 and other machine with spring valve maintain boiler pressure for consistency
 #else
     #define SYS_PRESSURE_IDLE  0.7f // System pressure threshold at idle
 #endif
