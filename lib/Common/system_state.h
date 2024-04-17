@@ -14,6 +14,12 @@ enum class OperationMode {
 struct SystemState {
   bool startupInitFinished = false;
   bool heaterState;
+  #if defined(PREDICTIVE_POWER) and !defined(HAVE_PID)
+  bool preheatPhase;
+  #endif
+  #ifdef HAVE_GAGGIA_V2
+  bool auxPumpAction = false;
+  #endif
 };
 
 #endif
