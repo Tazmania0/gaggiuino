@@ -17,7 +17,7 @@ struct SystemState {
   #if defined(PREDICTIVE_POWER) and !defined(HAVE_PID)
   bool preheatPhase;
   #endif
-  #ifdef HAVE_GAGGIA_V2
+  #ifdef EXTRA_OPTIONS
   bool auxPumpAction = false;
   #endif
 };
