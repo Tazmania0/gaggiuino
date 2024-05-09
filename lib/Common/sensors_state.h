@@ -2,6 +2,17 @@
 #ifndef SENSORS_STATE_H
 #define SENSORS_STATE_H
 
+#ifdef EXTRA_PUCK_DATA
+enum  flowstart 
+{ noflow = 0u,
+  Normal = 1u,
+  PressureTarget = 2u,        //pressure target reached after PI
+  WaterInShot = 3u,           //enought water have been filled in basket
+  PressureChangeSpeed = 4u,   //pressure rising fast enought 
+  forced = 6u                 // output flow started no other conditions  met
+};
+#endif
+
 struct SensorState {
   bool brewSwitchState;
   bool steamSwitchState;
@@ -31,6 +42,11 @@ struct SensorState {
   uint16_t tofReading; 
   float smootedTemperature;
   bool heaterState;
+  #ifdef  EXTRA_PUCK_DATA
+  float puckResistance;
+  float truePuckResistance;
+  flowstart flowstartCondition = flowstart::noflow;
+  #endif
 };
 
 struct SensorStateSnapshot {
