@@ -15,6 +15,7 @@ Page sP
             printh 23 02 50 08
             //btWarmup.val=warmupState
             btWarmup.val=flags&1
+            btCool.val=flags>>8&1 //noPID
             h0.val=dims
             //Mode handling
             if(targetState==1)
@@ -207,7 +208,7 @@ Text t2
         Send Component ID  : disabled
         Associated Keyboard: none
         Text               : Warmup
-        Max. Text Size     : 50
+        Max. Text Size     : 30
     
 Text cnt
     Attributes
@@ -218,6 +219,16 @@ Text cnt
         Associated Keyboard: none
         Text               : FLCNT\r\n
         Max. Text Size     : 12
+    
+Text t9
+    Attributes
+        ID                 : 24
+        Scope              : local
+        Dragging           : 0
+        Send Component ID  : disabled
+        Associated Keyboard: none
+        Text               : Cooldown
+        Max. Text Size     : 10
     
 Slider h0
     Attributes
@@ -333,6 +344,28 @@ Dual-state Button btWarmup
             tmp.val=1<<0|tmp.val //sets bit 0
             tmp.val=1<<0^tmp.val //clears bit 0-- xor
             tmp.val=btWarmup.val<<0|tmp.val //assign bit value
+            flags=tmp.val
+            //flags=1<<0|flags //sets bit 0
+            //flags=1<<0^flags //clears bit 0-- xor
+            //flags=btWarmup.val<<0|flags //assign bit value
+        
+Dual-state Button btCool
+    Attributes
+        ID               : 25
+        Scope            : local
+        Dragging         : 0
+        Send Component ID: disabled
+        State            : unpressed
+        Text             : 
+        Max. Text Size   : 10
+    
+    Events
+        Touch Release Event
+            //warmupState=btWarmup.val
+            tmp.val=flags
+            tmp.val=1<<8|tmp.val //sets bit 8
+            tmp.val=1<<8^tmp.val //clears bit 8-- xor
+            tmp.val=btCool.val<<8|tmp.val //assign bit value
             flags=tmp.val
             //flags=1<<0|flags //sets bit 0
             //flags=1<<0^flags //clears bit 0-- xor

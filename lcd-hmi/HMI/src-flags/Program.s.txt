@@ -27,8 +27,9 @@ Program.s
     //profiling phase switching
     int pfCrv,paCrv
     //Common profiling vars
-    int graph0,pId,ledNum,ledOn
+    int graph0,pId,ledNum//,ledOn
     //flags bits
+    //coolDown - bit8 - page sP
     //byte 1 operational parameters
     //noPID - bit 7 - page sT
     //noPreheat - bit 6 - page sT
