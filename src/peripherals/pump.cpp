@@ -10,26 +10,27 @@ PSM pump(zcPin, dimmerPin, PUMP_RANGE, ZC_MODE, 1, 6);
 
 float flowPerClickAtZeroBar = 0.27f;
 int maxPumpClicksPerSecond = 50;
-float fpc_multiplier = 1.2f;
-//https://www.desmos.com/calculator/axyl70gjae  - blue curve
-constexpr std::array<float, 7> pressureInefficiencyCoefficient {{
-  0.045f,
-  0.015f,
-  0.0033f,
-  0.000685f,
-  0.000045f,
-  0.009f,
-  -0.0018f
+// E5/ULKA normalized flow curve fit from the CEME pressure/flow data.
+// https://www.cemegroup.com/solenoid-pump/e5-60
+// Previous Smith fit for the 0-10 bar overlap: https://www.desmos.com/calculator/axyl70gjae
+constexpr std::array<float, 10> pumpFlowRatioCoefficients {{
+  1.f,
+  -0.512564657555f,
+  0.52727349633f,
+  -0.264209487044f,
+  0.0694678169033f,
+  -0.0105119683554f,
+  0.000948258338853f,
+  -0.0000503222182893f,
+  0.00000144832845721f,
+  -0.000000017419474264f
 }};
-
 // Initialising some pump specific specs, mainly:
 // - max pump clicks(dependant on region power grid spec)
-// - pump clicks at 0 pressure in the system
+// - calibrated pump displacement per click at 0 pressure in the system
 void pumpInit(const int powerLineFrequency, const float pumpFlowAtZero) {
-  // pump.freq = powerLineFrequency;
   maxPumpClicksPerSecond = powerLineFrequency;
   flowPerClickAtZeroBar = pumpFlowAtZero;
-  fpc_multiplier = 60.f / (float)maxPumpClicksPerSecond;
 }
 
 // Function that returns the percentage of clicks the pump makes in it's current phase
@@ -107,15 +108,21 @@ void pumpPhaseShift(void) {
   pump.shiftDividerCounter();
 }
 
-// Models the flow per click, follows a compromise between the schematic and recorded findings
-// plotted: https://www.desmos.com/calculator/eqynzclagu
+// Models E5/ULKA flow per click across the pump's working range.
+// The calibration is ml/click, so line frequency affects only clicks per second.
+// Previous FPC plot: https://www.desmos.com/calculator/eqynzclagu
 float getPumpFlowPerClick(const float pressure) {
-  float fpc = 0.f;
-  fpc = (pressureInefficiencyCoefficient[5] / pressure + pressureInefficiencyCoefficient[6]) * ( -pressure * pressure ) + ( flowPerClickAtZeroBar - pressureInefficiencyCoefficient[0]) - (pressureInefficiencyCoefficient[1] + (pressureInefficiencyCoefficient[2] - (pressureInefficiencyCoefficient[3] - pressureInefficiencyCoefficient[4] * pressure) * pressure) * pressure) * pressure;
-  return fpc * fpc_multiplier;
+  if (pressure <= 0.f) return flowPerClickAtZeroBar;
+  if (pressure >= 15.f) return 0.f;
+
+  float flowRatio = pumpFlowRatioCoefficients[9];
+  for (int i = 8; i >= 0; i--) {
+    flowRatio = flowRatio * pressure + pumpFlowRatioCoefficients[i];
+  }
+  flowRatio = fmaxf(0.f, fminf(1.f, flowRatio));
+  return flowPerClickAtZeroBar * flowRatio;
 }
 
-// Follows the schematic from https://www.cemegroup.com/solenoid-pump/e5-60 modified to per-click
 float getPumpFlow(const float cps, const float pressure) {
   return cps * getPumpFlowPerClick(pressure);
 }
@@ -124,6 +131,7 @@ float getPumpFlow(const float cps, const float pressure) {
 float getClicksPerSecondForFlow(const float flow, const float pressure) {
   if (flow == 0.f) return 0;
   float flowPerClick = getPumpFlowPerClick(pressure);
+  if (flowPerClick <= 0.f) return maxPumpClicksPerSecond;
   float cps = flow / flowPerClick;
   return fminf(cps, (float)maxPumpClicksPerSecond);
 }
