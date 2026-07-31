@@ -12,7 +12,7 @@ SmithPredictor::SmithPredictor() {
 }
 
 
-// Constructor. Predictor parameters, Links the PID to Input, Output, Setpoint, initial tuning parameters and control modes. 
+// Constructor. Predictor parameters, Links the PID to Input, Output, Setpoint, initial tuning parameters and control modes.
 SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime, uint32_t _sampleTime,
   float* _input, float* _output, float* _setpoint, float Kp, float Ki, float Kd,
   QuickPID::pMode pmode /*=pMode::pOnError */,
@@ -43,7 +43,7 @@ SmithPredictor::SmithPredictor(float _a1, float _a2, float _b1, float _deadTime,
 
 }
 
-// Constructor. // Constructor. Predictor parameters - gain, time constant, dead time and sample time, Links the PID to Input, Output, Setpoint, initial tuning parameters and control modes. 
+// Constructor. // Constructor. Predictor parameters - gain, time constant, dead time and sample time, Links the PID to Input, Output, Setpoint, initial tuning parameters and control modes.
 SmithPredictor::SmithPredictor(float gain, float TimeConstant, float _deadTime, uint32_t _sampleTime,
   float* _input, float* _output, float* _setpoint, float Kp, float Ki, float Kd,
   QuickPID::pMode pmode /*=pMode::pOnError*/,
@@ -165,13 +165,13 @@ SmithPredictor::SmithPredictor(
 bool SmithPredictor::setBuffer() {
   bool result = true;
 
-  if (buffer == NULL) //buffer not initalized 
+  if (buffer == NULL) //buffer not initalized
   {
     buffer_size = deadTime / SampleTime;
     //buffer = buffer_size ? (float*)calloc(buffer_size, sizeof(float)) : NULL;
     buffer = buffer_size ? static_cast<float*>(calloc(buffer_size, sizeof(float))) : NULL;
   }
-  else //buffer initalized 
+  else //buffer initalized
   {
     free(buffer); //freeup buffer momory
     buffer_size = deadTime / SampleTime;
@@ -265,7 +265,7 @@ void SmithPredictor::SetSampleTime(uint32_t _sampleTime) {
 }
 
 /*Compute() *****************************************************************
-Compute predictor model output and PID control 
+Compute predictor model output and PID control
 ******************************************************************************/
 bool SmithPredictor::Compute() {
 
@@ -305,26 +305,35 @@ bool SmithPredictor::SetInitalConditions(float initialValue) {
 
 /*delayData() *****************************************************************
 Get predictor value deadTime seconds ago and sets current predictor value.
-Returns input value in case of unsuccsefull buffer allocation
+Implements a circular FIFO buffer (ring buffer) to maintain time delays.
+
+Ring buffer operation:
+- index points to the position to read (oldest value)
+- Write new value at the previous position (wrapping around)
+- Advance index to next position for next call
+- Uses modulo operator (%) for efficient circular wrapping
+
+The buffer is a circular queue where:
+  write_index = (read_index - 1 + buffer_size) % buffer_size
+
+Returns input value in case of unsuccessful buffer allocation
 ******************************************************************************/
 float SmithPredictor::delayData(float input) {
-  float result = 0.0f;
   if (buffer_size == 0) return input;
 
-  result = *(buffer + index);
+  // Read oldest value from current index position
+  float result = buffer[index];
 
-  if (index > 0) {
-    *(buffer + index - 1) = input;
-  }
-  else
-  {
-    *(buffer + buffer_size - 1) = input;
-  }
-  index++;
-  if (index > (buffer_size - 1))
-  {
-    index = 0;
-  }
+  // Calculate write position: the previous position in buffer (wrapping)
+  // Using (index - 1 + buffer_size) % buffer_size to handle negative modulo correctly
+  uint16_t write_index = (index + buffer_size - 1) % buffer_size;
+
+  // Write new input value to write position
+  buffer[write_index] = input;
+
+  // Advance read pointer to next position (circular wrap via modulo)
+  index = (index + 1) % buffer_size;
+
   return result;
 }
 
