@@ -133,5 +133,8 @@ enum NextionFlags
   brewPreheat,
   noPreheat,
   noPID
+  #ifdef EXTRA_OPTIONS
+  ,CoolDown
+  #endif
 };
 #endif

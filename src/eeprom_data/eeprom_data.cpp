@@ -130,7 +130,10 @@ namespace {
     defaultData.ledR = 9;
     defaultData.ledG = 0;
     defaultData.ledB = 9;
-
+    #ifdef EXTRA_OPTIONS
+    defaultData.CoolingDown = true;
+    defaultData.TimeOut = 0u;
+    #endif
 #ifndef HAVE_GAGGIA_V2
     #ifdef HAVE_PID
     defaultData.bGain = 42.0f;
@@ -218,6 +221,9 @@ bool eepromWrite(eepromValues_t eepromValuesNew) {
     #ifdef PREDICTIVE_POWER
     || eepromValuesNew.HPower > 3000
     || eepromValuesNew.Preheat > 40000
+    #endif
+    #ifdef EXTRA_OPTIONS
+    || eepromValuesNew.TimeOut > 250
     #endif
     )
   {

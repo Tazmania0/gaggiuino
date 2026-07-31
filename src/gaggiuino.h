@@ -98,7 +98,7 @@ float preheatPower = 0.0f;
 #endif
 #endif
 
-#ifdef HAVE_GAGGIA_V2
+#ifdef EXTRA_OPTIONS
 unsigned long AuxPumpActionTimer = 0U; 
 #endif
 

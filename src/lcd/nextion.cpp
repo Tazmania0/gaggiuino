@@ -268,6 +268,9 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   //bit 0 -- warmupState, 
   // myNex.writeNum("warmupState", eepromCurrentValues.warmupState);
   eepromCurrentValues.warmupState ? SET_BIT_VAL(flags,NextionFlags::warmupState) : flags;
+  #ifdef EXTRA_OPTIONS
+  eepromCurrentValues.CoolingDown ? SET_BIT_VAL(flags,NextionFlags::CoolDown) : flags;
+  #endif
 
   myNex.writeNum("flags",flags);
   #endif
@@ -565,6 +568,9 @@ void lcdFetchSystem(eepromValues_t &settings) {
   settings.warmupState                    = myNex.readNumber("warmupState");
   #else
   settings.warmupState                    = CHECK_BIT_VAL(myNex.readNumber("flags"),NextionFlags::warmupState);
+  #ifdef EXTRA_OPTIONS
+  settings.CoolingDown                    = CHECK_BIT_VAL(myNex.readNumber("flags"),NextionFlags::CoolDown);
+  #endif
   #endif
   settings.scalesF1                       = myNex.readNumber("sP.lc1.val");
   settings.scalesF2                       = myNex.readNumber("sP.lc2.val");

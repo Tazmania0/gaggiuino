@@ -152,6 +152,15 @@ void loop(void) {
   lcdListen();
   sensorsRead();
   brewDetect();
+
+  #ifdef EXTRA_OPTIONS
+  if (systemState.startupInitFinished && systemState.auxPumpAction && (millis() > AuxPumpActionTimer)) {
+    systemState.auxPumpAction = false;
+    setPumpOff();
+    closeValve();
+  }
+  #endif
+
   modeSelect();
   lcdRefresh();
   if(brewActive)

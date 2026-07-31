@@ -127,6 +127,10 @@ struct eepromValues_t {
   float    pumpFlowAtZero;
   bool     ledState;
   bool     ledDisco;
+  #ifdef EXTRA_OPTIONS
+  bool     CoolingDown; // Cooling down after steam mode
+  uint8_t  TimeOut;     // Option ECO function
+  #endif
   uint8_t  ledR;
   uint8_t  ledG;
   uint8_t  ledB;
