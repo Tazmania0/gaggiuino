@@ -823,7 +823,11 @@ void insertRampPhaseIfNeeded(int rampPhaseIndex) {
 }
 
 void addFillBasketPhase(float flowRate) {
+  #ifndef HAVE_GAGGIA_V2
   addFlowPhase(Transition(flowRate), -1, -1, 0.1f, -1, -1, -1);
+  #else //Spring valve opens at 4.5bar
+  addFlowPhase(Transition(flowRate), -1, -1, G2VALVE_PRESSURE , -1, -1, -1);
+  #endif
 }
 
 void addPressurePhase(Transition pressure, float flowRestriction, int timeMs, float pressureAbove, float pressureBelow, float shotWeight, float isWaterPumped) {
