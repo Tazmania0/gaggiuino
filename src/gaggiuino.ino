@@ -531,6 +531,12 @@ static void lcdRefresh(void) {
 //###################################____SAVE_BUTTON____#######################################
 //#############################################################################################
 void tryEepromWrite(const eepromValues_t &eepromValues) {
+#ifdef HAVE_PID
+  onTime = 0;
+  offTime = runningCfg.hpwr;
+#else
+  setBoilerOff();
+#endif
   bool success = eepromWrite(eepromValues);
   watchdogReload(); // reload the watchdog timer on expensive operations
   if (success) {
