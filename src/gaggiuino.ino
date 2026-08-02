@@ -502,6 +502,11 @@ static void lcdRefresh(void) {
         /*LCD flow output*/
         lcdSetFlow( currentState.smoothedPumpFlow * 10.f);
         break;
+    #ifdef PREDICTIVE_POWER
+      case NextionPage::GraphPreview:
+        lcdSendFlowData(runningCfg);  
+        break;
+    #endif
       default:
         break; // don't push needless data on other pages
     }
@@ -548,6 +553,7 @@ void lcdSaveSettingsTrigger(void) {
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
   lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, runningCfg.activeProfile);
+  memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
   tryEepromWrite(eepromCurrentValues);
 }
 
@@ -556,6 +562,7 @@ void lcdSaveProfileTrigger(void) {
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
   lcdFetchCurrentProfile(eepromCurrentValues);
+  memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
   tryEepromWrite(eepromCurrentValues);
 }
 
@@ -619,6 +626,16 @@ void lcdQuickProfileSwitch(void) {
   lcdSwitchActiveToStoredProfile(eepromGetCurrentValues());
   lcdShowPopup("Profile switched!");
 }
+#ifdef PREDICTIVE_POWER
+void lcdSaveFlowDataTrigger(void)
+{
+   LOG_VERBOSE("Saving flow profile to EEPROM");
+  eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
+  memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
+  tryEepromWrite(eepromCurrentValues);
+
+}
+#endif
 
 //#############################################################################################
 //###############################____PROFILING_CONTROL____#####################################
