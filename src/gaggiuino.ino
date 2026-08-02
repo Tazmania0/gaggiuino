@@ -165,11 +165,15 @@ void loop(void) {
 
   modeSelect();
   lcdRefresh();
-  if(brewActive)
-  {
-    powerprofile.update(currentState.smoothedPumpFlow);
+  
+  #ifdef PREDICTIVE_POWER
+  if(brewActive&&(!nonBrewModeActive)&&!currentState.hotWaterSwitchState && (selectedOperationalMode != OPERATION_MODES::OPMODE_manual))
+  { 
+  //do not count the prefill phase in actual flow 
+  //if ((runningCfg.basketPrefill)&&(phaseProfiler.getCurrentPhase().getIndex() != 0))
+    powerprofile.update(currentState.smoothedPumpFlow, &runningCfg.flowData, runningCfg.activeProfile);
   } 
-
+  #endif
   #ifdef HAVE_PID
   dutyUpdate();  
  // modelAdjust();  
@@ -1280,7 +1284,7 @@ static void dutyUpdate()
            
               float tempFactor = mapRange(ACTIVE_PROFILE(runningCfg).setpoint-currentState.smootedTemperature,-5.0f ,3.0f, 100.0f,-50.0f,0,TransitionCurve::EASE_OUT);  
      //         pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
-    pidOutputCorrected = constrain(powerprofile.getFlow() * powerfactor + 0* tempFactor + pidOutput, 0, 100);
+    pidOutputCorrected = constrain(powerprofile.getFlow(&runningCfg.flowData, runningCfg.activeProfile) * runningCfg.powerfactor + pidOutput, 0, 100);
    }
 #endif // PREDICTIVE_POWER
 /*
