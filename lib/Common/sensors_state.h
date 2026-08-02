@@ -2,6 +2,12 @@
 #ifndef SENSORS_STATE_H
 #define SENSORS_STATE_H
 
+#ifdef HAVE_GAGGIA_V2
+// Empirical Gaggia V2 resistance window used by the predictive flow-start gate.
+constexpr float GAGGIA_V2_TRUE_PUCK_RESISTANCE_MIN = -0.030f;
+constexpr float GAGGIA_V2_TRUE_PUCK_RESISTANCE_MAX = -0.010f;
+#endif
+
 #ifdef EXTRA_PUCK_DATA
 enum  flowstart 
 { noflow = 0u,
@@ -9,6 +15,7 @@ enum  flowstart
   PressureTarget = 2u,        //pressure target reached after PI
   WaterInShot = 3u,           //enought water have been filled in basket
   PressureChangeSpeed = 4u,   //pressure rising fast enought 
+  HydralicPower = 5u,          //hydraulic power rising fast enought
   forced = 6u                 // output flow started no other conditions  met
 };
 #endif
@@ -45,7 +52,17 @@ struct SensorState {
   #ifdef  EXTRA_PUCK_DATA
   float puckResistance;
   float truePuckResistance;
+  float heaterPower;
   flowstart flowstartCondition = flowstart::noflow;
+  #ifdef HAVE_GAGGIA_V2
+  float valvePressure;
+  float puckPressure;
+  float waterPumpedInShot;
+  float flowStartWaterPumped;
+  #endif
+  #endif
+  #ifdef HAVE_GAGGIA_V2
+  uint8_t pumpLoadState;
   #endif
 };
 
