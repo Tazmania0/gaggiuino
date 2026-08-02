@@ -1,5 +1,9 @@
 #include <unity.h>
+// Keep the ring-buffer contract test local to this native test translation unit.
+// The firmware interface stays unchanged; delayData() remains private in production.
+#define private public
 #include "../../src/functional/smithp.h"
+#undef private
 
 // Mock variables for SmithPredictor
 float mockInput = 0.0f;
@@ -42,9 +46,9 @@ void test_buffer_size_calculation(void) {
     TEST_ASSERT_TRUE(sp.isBufferAllocated());
 }
 
-// Test 3: delayData wraps around correctly with small buffers
+// Test 3: delayData preserves the documented read, previous-slot write, then advance order.
 void test_delay_data_wrap_around(void) {
-    SmithPredictor sp(1.0f, 1.0f, 50.0f, 50,  // 50ms dead time, 50ms sample -> buffer_size=1
+    SmithPredictor sp(1.0f, 1.0f, 150.0f, 50,  // 150ms dead time, 50ms sample -> three slots
         &mockInput, &mockOutput, &mockSetpoint,
         1.0f, 0.1f, 0.0f,
         QuickPID::pMode::pOnError,
@@ -52,12 +56,20 @@ void test_delay_data_wrap_around(void) {
         QuickPID::iAwMode::iAwCondition,
         QuickPID::Action::direct);
 
-    // With buffer_size=1, each write should return previous value
-    // First call: buffer is [0], write 1.0, get 0.0
-    float result1 = sp.GetPredictor();
+    // A known sequence exposes both the previous-slot write and the wrap at index zero.
+    sp.buffer[0] = 100.0f;
+    sp.buffer[1] = 200.0f;
+    sp.buffer[2] = 300.0f;
 
-    // The test ensures no crashes during wrap-around
-    TEST_ASSERT_TRUE(sp.isBufferAllocated());
+    TEST_ASSERT_EQUAL_FLOAT(100.0f, sp.delayData(111.0f));
+    TEST_ASSERT_EQUAL_FLOAT(200.0f, sp.delayData(222.0f));
+    TEST_ASSERT_EQUAL_FLOAT(111.0f, sp.delayData(333.0f));
+    TEST_ASSERT_EQUAL_FLOAT(222.0f, sp.delayData(444.0f));
+
+    TEST_ASSERT_EQUAL_FLOAT(222.0f, sp.buffer[0]);
+    TEST_ASSERT_EQUAL_FLOAT(333.0f, sp.buffer[1]);
+    TEST_ASSERT_EQUAL_FLOAT(444.0f, sp.buffer[2]);
+    TEST_ASSERT_EQUAL_UINT16(1, sp.index);
 }
 
 // Test 4: SetInitalConditions fills buffer
@@ -103,6 +115,7 @@ void test_no_buffer_with_zero_deadtime(void) {
         QuickPID::Action::direct);
 
     TEST_ASSERT_FALSE(sp.isBufferAllocated());
+    TEST_ASSERT_EQUAL_FLOAT(7.25f, sp.delayData(7.25f));
 }
 
 void runAllSmithPredictorTests(void) {
