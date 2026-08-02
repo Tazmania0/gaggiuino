@@ -221,10 +221,11 @@ void SmithPredictor::setEstimatorParameter(float gain, float TimeConstant, float
 void SmithPredictor::setEstimatorParameter(float gain, float TimeConstant, float _deadTime, uint32_t _sampleTime) {
   if (TimeConstant < 0.0f) TimeConstant = -TimeConstant;
   if (_deadTime < 0.0f) return;
+  // Coefficients and the rebuilt delay buffer must use the same requested sample interval.
 #ifdef EXACT_EXP
-  b1 = -exp(-(float)SampleTime / (1000.0f * TimeConstant));
+  b1 = -exp(-(float)_sampleTime / (1000.0f * TimeConstant));
 #else
-  b1 = -(1.0f - SampleTime / (1000 * TimeConstant));
+  b1 = -(1.0f - _sampleTime / (1000 * TimeConstant));
 #endif
   a1 = gain * (1.0f + b1) / 2.0f;
   a2 = a1;
