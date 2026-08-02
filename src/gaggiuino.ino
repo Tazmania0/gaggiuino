@@ -403,7 +403,21 @@ static void modeSelect(void) {
       nonBrewModeActive = true;
       if (!currentState.steamSwitchState) steamTime = millis();
       backFlush(currentState);
+      #ifdef HAVE_PID
+      // The timer ISR owns the boiler relay, so clear its duty cycle rather than only the pin.
+      if(brewActive)
+      {
+        onTime=0;
+        offTime=runningCfg.hpwr;
+      }
+      else
+      {
+         justDoCoffee(runningCfg, currentState, false);
+      }
+
+      #else
       brewActive ? setBoilerOff() : justDoCoffee(runningCfg, currentState, false);
+      #endif
       #ifdef HAVE_GAGGIA_V2
         disableFlush();
       #endif
