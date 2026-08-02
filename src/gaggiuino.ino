@@ -1043,7 +1043,12 @@ static inline void sysHealthCheck(float pressureThreshold) {
     /* In the event of the temp failing to read while the SSR is HIGH
     we force set it to LOW while trying to get a temp reading - IMPORTANT safety feature */
     setPumpOff();
+#ifdef HAVE_PID
+    onTime = 0;
+    offTime = runningCfg.hpwr;
+#else
     setBoilerOff();
+#endif
     setSteamBoilerRelayOff();
     #ifdef HAVE_PID
     heaterControl.SetMode((uint8_t)0); //set Pid to manual
@@ -1064,7 +1069,12 @@ static inline void sysHealthCheck(float pressureThreshold) {
     sensorReadSwitches();
     lcdShowPopup("TURN STEAM OFF NOW!");
     setPumpOff();
+#ifdef HAVE_PID
+    onTime = 0;
+    offTime = runningCfg.hpwr;
+#else
     setBoilerOff();
+#endif
     setSteamBoilerRelayOff();
     currentState.isSteamForgottenON = currentState.steamSwitchState;
   }
@@ -1097,7 +1107,12 @@ static inline void sysHealthCheck(float pressureThreshold) {
           sensorsRead();
           lcdShowPopup("Releasing pressure!");
           setPumpOff();
+#ifdef HAVE_PID
+          onTime = 0;
+          offTime = runningCfg.hpwr;
+#else
           setBoilerOff();
+#endif
           setSteamValveRelayOff();
           setSteamBoilerRelayOff();
           openValve();
