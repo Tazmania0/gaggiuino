@@ -42,6 +42,7 @@ using namespace PIDTimer;
 
 //SmithPredictor(float, float, float, float,  uint32_t,float*, float*, float*,  float, float, float, QuickPID::Action);  
 //SmithPredictor heaterControl(a1,a2,b1,deadTime,sampleTime,&pidInput,&pidOutput,&pidSetpoint,kp,ki,kd,(QuickPID::Action)0);
+//SmithPredictor heaterControl(Gain,TimeConstant,deadTime,GET_KTYPE_READ_EVERY,&pidInput,&pidOutput,&pidSetpoint,kp,ki,kd,(QuickPID::Action)0);
 SmithPredictor heaterControl(&pidInput,&pidOutput,&pidSetpoint, 0,0,0,(QuickPID::Action)0);
 #endif
 
@@ -125,10 +126,10 @@ void setup(void) {
 #ifdef HAVE_PID
   // EEPROM has been loaded above, so initialise the PI controller and boiler model
   // together before the PID timer can execute its first control cycle.
-  heaterControl.SetOutputLimits(0,100);
-  heaterControl.SetSampleTime(GET_KTYPE_READ_EVERY);
-  heaterControl.SetMode(QuickPID::Control::manual);
-  heaterControl.SetTunings(runningCfg.PGain,runningCfg.IGain,0.0f);
+  heaterControl.SetOutputLimits(0,100); // initialise limits
+  heaterControl.SetSampleTime(GET_KTYPE_READ_EVERY); // sets sample time
+  heaterControl.SetMode(QuickPID::Control::manual); // set mode manual
+  heaterControl.SetTunings(runningCfg.PGain,runningCfg.IGain,0.0f); // Update loaded tuning
   heaterControl.setEstimatorParameter(runningCfg.bGain,runningCfg.bTimeConstant,
       runningCfg.bDelay * 1000,(uint32_t) GET_KTYPE_READ_EVERY);
   sensorsReadTemperature();
