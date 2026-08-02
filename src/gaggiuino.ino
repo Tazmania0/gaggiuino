@@ -129,9 +129,8 @@ void setup(void) {
   heaterControl.SetOutputLimits(0,100); // initialise limits
   heaterControl.SetSampleTime(GET_KTYPE_READ_EVERY); // sets sample time
   heaterControl.SetMode(QuickPID::Control::manual); // set mode manual
-  heaterControl.SetTunings(runningCfg.PGain,runningCfg.IGain,0.0f); // Update loaded tuning
-  heaterControl.setEstimatorParameter(runningCfg.bGain,runningCfg.bTimeConstant,
-      runningCfg.bDelay * 1000,(uint32_t) GET_KTYPE_READ_EVERY);
+  heaterControl.SetTunings(runningCfg.PGain,runningCfg.IGain,0.0f); //Update loaded tuning
+  heaterControl.setEstimatorParameter(runningCfg.bGain,runningCfg.bTimeConstant,runningCfg.bDelay * 1000,(uint32_t) GET_KTYPE_READ_EVERY);
   sensorsReadTemperature();
   sensorReadSwitches();
  /*
