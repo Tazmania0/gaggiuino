@@ -10,4 +10,7 @@ webserver/data
 gaggiuino.ino.cpp
 extra_defines.ini
 *.code-workspace
+ignore/smithp.cpp..before buffer
+ignore/smithp.h.before-buffer
+ignore/gaggiuino1.xxx
 lcd-hmi/HMI/testing/
