@@ -314,6 +314,11 @@ static void calculateWeightAndFlow(void) {
             actualFlow *= 0.3f;
           }
         }
+        #if defined(HAVE_GAGGIA_V2) && defined(EXTRA_PUCK_DATA)
+        // Continue the diagnostic from its pre-output seed with exactly the same volume
+        // used by predictive shot weight. This makes (final - flow-start) equal predicted dose.
+        if (predictiveWeight.isOutputFlow()) currentState.waterPumpedInShot += actualFlow;
+        #endif
         currentState.consideredFlow = smoothConsideredFlow.updateEstimate(actualFlow);
         currentState.shotWeight = currentState.scalesPresent ? currentState.shotWeight : currentState.shotWeight + actualFlow;
       }

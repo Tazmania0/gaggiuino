@@ -14,6 +14,9 @@ extern PowerProfile powerprofile;
 #include "../functional/smithp.h"
 extern SmithPredictor heaterControl;
 #endif
+#ifdef EXTRA_PUCK_DATA
+#include "sensors_state.h"
+#endif
 
 enum class NextionPage: byte {
   /* 00 */ Home,
@@ -81,6 +84,9 @@ void  lcdSendFlowData(eepromValues_t & settings);
 #endif 
 #ifdef HAVE_GAGGIA_V2
 void disableFlush();
+#endif
+#ifdef EXTRA_PUCK_DATA
+void lcdSetPuckData(NextionPage page, const SensorState& state);
 #endif
 /* Triggers */
 void lcdSaveSettingsTrigger(void);

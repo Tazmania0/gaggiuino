@@ -743,6 +743,65 @@ void lcdSetBrewTimer(int seconds) {
   myNex.writeNum("activeBrewTime", seconds);
 }
 
+#ifdef EXTRA_PUCK_DATA
+void lcdSetPuckData(NextionPage page, const SensorState& state)
+{
+    //testing 
+  if (page != NextionPage::BrewGraph) return;
+  char tmp[60];
+  int check;
+
+  #ifdef HAVE_GAGGIA_V2
+  const int heaterPowerPercent = constrain((int)roundf(state.heaterPower), 0, 100);
+  check = snprintf(tmp, sizeof(tmp), "xstr 220,00,57,13,0,WHITE,BLACK,0,1,1,\"H%d%%\"",
+                  heaterPowerPercent);
+  if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
+    myNex.writeStr(tmp);
+  }
+
+  if (state.flowstartCondition == flowstart::noflow) {
+    const int puckResistance = constrain((int)roundf(state.puckResistance), 0, 9999);
+    check = snprintf(tmp, sizeof(tmp), "xstr 220,14,57,13,0,WHITE,BLACK,0,1,1,\"R%d\"", puckResistance);
+  }
+  else {
+    const int flowStartWater = constrain((int)roundf(state.flowStartWaterPumped), 0, 99);
+    check = snprintf(tmp, sizeof(tmp), "xstr 220,14,57,13,0,WHITE,BLACK,0,1,1,\"V%d\"", flowStartWater);
+  }
+  if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
+    myNex.writeStr(tmp);
+  }
+
+  const int waterPumpedInShot = constrain((int)roundf(state.waterPumpedInShot), 0, 999);
+  check = snprintf(tmp, sizeof(tmp), "xstr 220,28,57,13,0,WHITE,BLACK,0,1,1,\"%1d:W%03d\"",
+                  state.flowstartCondition, waterPumpedInShot);
+  #else
+  if(state.puckResistance < 1100.0f) 
+  {
+    check = snprintf(tmp, sizeof(tmp), "xstr 220,00,57,13,0,YELLOW,BLACK,0,1,1,\"R%d\"", (int)state.puckResistance);
+  }
+  else
+  {
+    check = snprintf(tmp, sizeof(tmp), "xstr 220,00,57,13,0,WHITE,BLACK,0,1,1,\"R%d\"", (int)state.puckResistance);
+  }
+  if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
+    myNex.writeStr(tmp);
+  }
+
+  check = snprintf(tmp, sizeof(tmp), "xstr 220,14,57,13,0,WHITE,BLACK,0,1,1,\"T%03d\"",
+                  (int)constrain(fabsf(state.truePuckResistance) * 1000.0f, 0.0f, 999.0f));
+  if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
+    myNex.writeStr(tmp);
+  }
+
+  check = snprintf(tmp, sizeof(tmp), "xstr 220,28,57,13,0,WHITE,BLACK,0,1,1,\"%1d\"",
+                  state.flowstartCondition);
+  #endif
+  if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
+    myNex.writeStr(tmp);
+  }
+}
+#endif
+
 void lcdWarmupStateStop(void) {
   #ifdef USE_NEXTION_FLAGS
   //without delay flags does not update properly 
