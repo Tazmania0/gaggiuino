@@ -1025,7 +1025,11 @@ static void brewParamsReset(void) {
   systemHealthTimer        = brewingTimer + HEALTHCHECK_EVERY;
 
   weightMeasurements.clear();
+  #ifdef EXTRA_PUCK_DATA
+  predictiveWeight.reset(currentState);
+  #else
   predictiveWeight.reset();
+  #endif
   phaseProfiler.reset();
 }
 
