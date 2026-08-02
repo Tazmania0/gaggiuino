@@ -1186,11 +1186,16 @@ static bool isBoilerFillPhase(unsigned long elapsedTime) {
 static bool isBoilerFull(unsigned long elapsedTime) {
   bool boilerFull = false;
   if (elapsedTime > BOILER_FILL_START_TIME + 1000UL) {
+  #ifdef HAVE_GAGGIA_V2
+    boilerFull =  (previousSmoothedPressure - currentState.smoothedPressure > -0.15f) 
+                && 
+                (previousSmoothedPressure - currentState.smoothedPressure < 0.01f);
+  #else
     boilerFull =  (previousSmoothedPressure - currentState.smoothedPressure > -0.02f)
                 &&
                   (previousSmoothedPressure - currentState.smoothedPressure < 0.001f);
+  #endif
   }
-
   return elapsedTime >= BOILER_FILL_TIMEOUT || boilerFull;
 }
 
