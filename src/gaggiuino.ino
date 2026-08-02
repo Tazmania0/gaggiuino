@@ -295,7 +295,8 @@ static long sensorsReadFlow(float elapsedTimeSec) {
 static void calculateWeightAndFlow(void) {
   uint32_t elapsedTime = millis() - flowTimer;
 
-  if (brewActive) {
+  // Hot-water mode may use the brew switch, but it must not advance shot weight or predictor volume.
+  if (brewActive && !currentState.hotWaterSwitchState) {
     // Marking for tare in case smth has gone wrong and it has exited tare already.
     if (currentState.weight < -.3f) currentState.tarePending = true;
 
