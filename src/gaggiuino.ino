@@ -5,6 +5,12 @@
 #endif
 #include "gaggiuino.h"
 
+
+#ifdef PREDICTIVE_POWER
+#include "functional/powerProfile.h"
+PowerProfile powerprofile;
+#endif // PREDICTIVE_POWER
+
 SimpleKalmanFilter smoothPressure(0.6f, 0.6f, 0.1f);
 SimpleKalmanFilter smoothPumpFlow(0.1f, 0.1f, 0.01f);
 SimpleKalmanFilter smoothScalesFlow(0.5f, 0.5f, 0.01f);
@@ -25,10 +31,6 @@ OPERATION_MODES selectedOperationalMode;
 eepromValues_t runningCfg;
 
 SystemState systemState;
-
-#include "functional/powerProfile.h"
-
-PowerProfile powerprofile(20);
 
 LED led;
 TOF tof;
@@ -81,15 +83,15 @@ void setup(void) {
   // Init the tof sensor
   tof.init(currentState);
   //tof.init
-  flowData = powerprofile.getBuffer();  
+
   // Initialising the saved values or writing defaults if first start
   eepromInit();
 
-  //Init powerprofiler data
-
   runningCfg = eepromGetCurrentValues();
-  int16_t EEpromSize = sizeof(runningCfg);
- 
+  #ifdef PREDICTIVE_POWER
+  runningCfg.powerfactor = 34000U / runningCfg.HPower;
+  powerprofile.flowCapacity(runningCfg.HPower);
+  #endif
   
   LOG_INFO("EEPROM Init");
 
