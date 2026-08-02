@@ -13,6 +13,10 @@ bool predictiveTargetReached = false;
 int predictivePreinfusionFinishedCheck = 0.f;
 #ifdef HAVE_GAGGIA_V2
 constexpr uint8_t GAGGIA_V2_RESISTANCE_STABLE_SAMPLES = 6u; // 300 ms at REFRESH_FLOW_EVERY.
+#ifndef G2VALVE_PRESSURE
+#define G2VALVE_PRESSURE 4.5f
+#warning "Using default Gaggia mechanical valve pressure of 4.5bar"
+#endif
 #endif
 
 class PredictiveWeight {
@@ -79,17 +83,18 @@ public:
     #ifdef HAVE_GAGGIA_V2
     if (isForceStarted || state.waterPumped >= 65.f) {
       #ifdef EXTRA_PUCK_DATA
+      const float waterAfterMushroom = max(state.waterPumped - waterPumpedOffset, 0.0f);
       // The predictor deliberately stops evaluating after flow start, but the HMI diagnostic
-      // must remain live throughout the shot. Show cumulative click-integrated pump water so
-      // it can be compared directly with dose + group water + target beverage weight.
+      // must remain live throughout the shot. Exclude water accumulated before the mushroom
+      // valve opened so V and W use the same hydraulic reference as flow-start detection.
       if(!outputFlowStarted)
       {
         state.flowstartCondition = flowstart::forced;
-        state.flowStartWaterPumped = state.waterPumped;
+        state.flowStartWaterPumped = waterAfterMushroom;
       }
       // Seed the diagnostic once. After predictive counting starts, calculateWeightAndFlow()
       // advances it with the same actualFlow used for virtual shot weight.
-      if (!predictiveWeightStarted) state.waterPumpedInShot = state.waterPumped;
+      if (!predictiveWeightStarted) state.waterPumpedInShot = waterAfterMushroom;
       #endif
       outputFlowStarted = true;
       predictiveWeightStarted = true;
@@ -97,14 +102,14 @@ public:
     }
 
     if (outputFlowStarted) {
-      const float waterPumpedIntoGroup = max(state.waterPumped - waterPumpedOffset, 0.0f);
+      const float waterAfterMushroom = max(state.waterPumped - waterPumpedOffset, 0.0f);
       const float volumeFlowStart = ACTIVE_PROFILE(cfg).shotDose + 5.0f;
       #ifdef EXTRA_PUCK_DATA
-      if (!predictiveWeightStarted) state.waterPumpedInShot = state.waterPumped;
+      if (!predictiveWeightStarted) state.waterPumpedInShot = waterAfterMushroom;
       #endif
       // Keep the physical flow observation (status 1/2) visible, but do not allow it to
       // seed the virtual scale until puck absorption and group headspace are accounted for.
-      if (waterPumpedIntoGroup > volumeFlowStart) predictiveWeightStarted = true;
+      if (waterAfterMushroom > volumeFlowStart) predictiveWeightStarted = true;
       return;
     }
     #else
@@ -122,7 +127,8 @@ public:
 
     float previousPuckResistance = puckResistance;
     #ifdef HAVE_GAGGIA_V2
-    //account water filled in the boiler during initial pressure buildup
+    // Account for water used to fill and pressurize the boiler before its pressure
+    // reaches the mushroom valve's zero-flow opening pressure.
     if((state.smoothedPressure < 4.8f) && !initialFillupFinished)
     {
       waterPumpedOffset = state.waterPumped;
@@ -131,19 +137,20 @@ public:
     //valveDrop = - 0.033f * state.smoothedPumpFlow * state.smoothedPumpFlow + 0.53f * state.smoothedPumpFlow + 4.8f;
     valveDrop = valvePressureCurve(state.smoothedPumpFlow);
     const float puckPressure = state.smoothedPressure - valveDrop;
-    const float waterPumpedIntoGroup = max(state.waterPumped - waterPumpedOffset, 0.0f);
+    const bool valveOpen = state.smoothedPressure > (valveDrop + 0.1f);
+    const bool mechanicalValveOpen = state.smoothedPressure > (G2VALVE_PRESSURE + 0.1f);
+    const float waterAfterMushroom = max(state.waterPumped - waterPumpedOffset, 0.0f);
     const float volumeFlowStart = ACTIVE_PROFILE(cfg).shotDose + 5.0f;
     // Resistance remains secondary to the deterministic volume start. Half the dose must
     // pass the valve before it can qualify, then six stable samples reject valve-opening noise.
     const float resistanceStartVolume = max(ACTIVE_PROFILE(cfg).shotDose * 0.5f, 5.0f);
-    const bool valveOpen = state.smoothedPressure > (valveDrop + 0.1f);
     const bool validHydraulicSample = valveOpen
                                   && state.smoothedPumpFlow > 0.5f
                                   // Do not treat the boiler fill before the mushroom valve opens as puck flow.
-                                  && waterPumpedIntoGroup >= 5.0f
+                                  && waterAfterMushroom >= 5.0f
                                   && fabsf(state.pressureChangeSpeed) <= 5.f;
     // Keep publishing resistance after a valid sample, but do not let it start output early.
-    const bool resistanceStartEligible = validHydraulicSample && waterPumpedIntoGroup >= resistanceStartVolume;
+    const bool resistanceStartEligible = validHydraulicSample && waterAfterMushroom >= resistanceStartVolume;
 
     //artificial puck resistance calculation based on increased boiler pressure for given flow
     //Avoid wrong calculation of puck resistance if initial boiler pressure is near mushroom valve pressure opening.
@@ -174,11 +181,28 @@ public:
     #ifdef HAVE_GAGGIA_V2
     state.valvePressure = valveDrop;
     state.puckPressure = max(puckPressure, 0.0f);
-    // Diagnostic total is not offset: it is the volume derived from actual pump clicks.
-    // waterPumpedOffset remains an internal flow-start aid only.
-    state.waterPumpedInShot = state.waterPumped;
+    // V2 diagnostics report only water accumulated after the mushroom valve opens.
+    state.waterPumpedInShot = waterAfterMushroom;
     #endif
     #endif
+
+    #ifdef HAVE_GAGGIA_V2
+    // Keep the robust volume fallback independent from preinfusion, soak and inserted
+    // transition phases. Those phase handlers intentionally return early while waiting
+    // for pressure targets; placing this check below them delayed status 3 even after the
+    // puck and group headspace had already received dose + 5 ml.
+    if (mechanicalValveOpen && waterAfterMushroom > volumeFlowStart)
+    {
+       #ifdef EXTRA_PUCK_DATA
+       state.flowstartCondition = flowstart::WaterInShot;
+       state.flowStartWaterPumped = waterAfterMushroom;
+       #endif
+       outputFlowStarted = true;
+       predictiveWeightStarted = true;
+       return;
+    }
+    #endif
+
     /* ::OBSERVATIONS::
     Through empirical testing it's been observed that ~2 bars is the indicator of the pf headspace being full
     as well as there being enough pressure for water to wet the puck enough to start the output.
@@ -207,7 +231,7 @@ public:
         if ((pressureTarget - state.smoothedPressure > 1.f) && (state.smoothedPressure > valveDrop))
           {
             #ifdef EXTRA_PUCK_DATA
-            state.flowStartWaterPumped = state.waterPumped;
+            state.flowStartWaterPumped = waterAfterMushroom;
             #endif
             outputFlowStarted = true;
         #else
@@ -228,27 +252,13 @@ public:
     }
     #ifdef HAVE_GAGGIA_V2
     // Pressure has to cross the 5.5 bar threshold to opens meacanical grouphead valve
-    #ifndef G2VALVE_PRESSURE 
-      #define G2VALVE_PRESSURE 4.5f 
-      #warning "Using default Gaggia mechanical valve pressure of 4.5bar"
-    #endif
     //testing +1.5f
     //  if (state.smoothedPressure < (G2VALVE_PRESSURE + 1.5f)) return;
     if (!valveOpen) return;
 
-    // By observation puck can absorb as much water as the dose weight, doubling its weight when it is wet.
-    // The additional 2-5 ml is water between shower screen and puck. This is the primary
-    // Gaggia V2 flow-start decision because it is more repeatable than hydraulic resistance.
-    if (waterPumpedIntoGroup > volumeFlowStart)
-    {
-       #ifdef EXTRA_PUCK_DATA
-       state.flowstartCondition = flowstart::WaterInShot;
-       state.flowStartWaterPumped = state.waterPumped;
-       #endif
-       outputFlowStarted = true;
-       predictiveWeightStarted = true;
-       return;
-    }
+    // By observation the puck can absorb approximately its dry dose, with another
+    // 2-5 ml filling the space above it. The phase-independent volume check above is
+    // therefore the primary V2 decision; resistance below remains a secondary signal.
     #else
     // Pressure has to cross the 2 bar threshold.
     if (state.smoothedPressure < 2.1f) return;
@@ -285,7 +295,7 @@ public:
 
     // We're there!
     #if defined(HAVE_GAGGIA_V2) && defined(EXTRA_PUCK_DATA)
-    state.flowStartWaterPumped = state.waterPumped;
+    state.flowStartWaterPumped = waterAfterMushroom;
     #endif
     outputFlowStarted = true;
 

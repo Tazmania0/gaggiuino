@@ -8,6 +8,7 @@ constexpr float gaggiaV2DynamicViscosity = 0.0002964f;
 constexpr float gaggiaV2TruePuckResistanceMin = -0.030f;
 constexpr float gaggiaV2TruePuckResistanceMax = -0.010f;
 constexpr uint8_t gaggiaV2ResistanceStableSamples = 6u;
+constexpr float gaggiaV2MechanicalValvePressure = 4.5f;
 
 enum GaggiaV2FlowStart {
     GaggiaV2NoFlow = 0,
@@ -36,6 +37,7 @@ public:
     float valvePressure = 0.0f;
     float puckPressure = 0.0f;
     float waterPumpedInShot = 0.0f;
+    float flowStartWaterPumped = 0.0f;
     float puckResistance = 0.0f;
     float truePuckResistance = 0.0f;
     GaggiaV2FlowStart flowstartCondition = GaggiaV2NoFlow;
@@ -60,13 +62,14 @@ public:
         isForceStarted = value;
     }
 
-    void update(const GaggiaV2PredictiveSample& sample, float shotDose) {
+    void update(const GaggiaV2PredictiveSample& sample, float shotDose, bool advancedTransitionWouldReturn = false) {
         if (isForceStarted || sample.waterPumped >= 65.0f) {
             const float waterPumpedIntoGroup = fmaxf(sample.waterPumped - waterPumpedOffset, 0.0f);
             if (!outputFlowStarted) {
                 flowstartCondition = GaggiaV2Forced;
+                flowStartWaterPumped = waterPumpedIntoGroup;
             }
-            waterPumpedInShot = waterPumpedIntoGroup;
+            if (!predictiveWeightStarted) waterPumpedInShot = waterPumpedIntoGroup;
             outputFlowStarted = true;
             predictiveWeightStarted = true;
             return;
@@ -74,7 +77,7 @@ public:
 
         if (outputFlowStarted) {
             const float waterPumpedIntoGroup = fmaxf(sample.waterPumped - waterPumpedOffset, 0.0f);
-            waterPumpedInShot = waterPumpedIntoGroup;
+            if (!predictiveWeightStarted) waterPumpedInShot = waterPumpedIntoGroup;
             if (waterPumpedIntoGroup > shotDose + 5.0f) predictiveWeightStarted = true;
             return;
         }
@@ -86,12 +89,13 @@ public:
         }
 
         valvePressure = valvePressureCurve(sample.smoothedPumpFlow);
+        const bool valveOpen = sample.smoothedPressure > (valvePressure + 0.1f);
+        const bool mechanicalValveOpen = sample.smoothedPressure > (gaggiaV2MechanicalValvePressure + 0.1f);
         puckPressure = fmaxf(sample.smoothedPressure - valvePressure, 0.0f);
         waterPumpedInShot = fmaxf(sample.waterPumped - waterPumpedOffset, 0.0f);
         const float volumeFlowStart = shotDose + 5.0f;
         const float resistanceStartVolume = fmaxf(shotDose * 0.5f, 5.0f);
 
-        const bool valveOpen = sample.smoothedPressure > (valvePressure + 0.1f);
         const bool validHydraulicSample = valveOpen
                                        && sample.smoothedPumpFlow > 0.5f
                                        && waterPumpedInShot >= 5.0f
@@ -110,21 +114,31 @@ public:
                                             truePuckResistance <= gaggiaV2TruePuckResistanceMax;
         if (!resistanceStartEligible || !trueResistanceInWindow) resistanceStableSamples = 0u;
 
-        if (!valveOpen) return;
-
-        if (waterPumpedInShot > volumeFlowStart) {
+        if (mechanicalValveOpen && waterPumpedInShot > volumeFlowStart) {
             flowstartCondition = GaggiaV2WaterInShot;
+            flowStartWaterPumped = waterPumpedInShot;
             outputFlowStarted = true;
             predictiveWeightStarted = true;
             return;
         }
+
+        // Models the pressure-target/soak early return. The production fallback must run
+        // before this phase-specific gate so advanced transitions cannot delay status 3.
+        if (advancedTransitionWouldReturn) return;
+
+        if (!valveOpen) return;
 
         if (!resistanceStartEligible) return;
         if (!trueResistanceInWindow) return;
         if (++resistanceStableSamples < gaggiaV2ResistanceStableSamples) return;
 
         flowstartCondition = GaggiaV2Normal;
+        flowStartWaterPumped = waterPumpedInShot;
         outputFlowStarted = true;
+    }
+
+    void advancePredictedFlow(float volume) {
+        if (predictiveWeightStarted) waterPumpedInShot += volume;
     }
 };
 
@@ -388,6 +402,59 @@ void test_gaggia_v2_predictive_weight_starts_on_water_volume_fallback(void) {
     TEST_ASSERT_EQUAL(GaggiaV2WaterInShot, pw.flowstartCondition);
 }
 
+void test_gaggia_v2_advanced_transition_reports_post_mushroom_volume(void) {
+    GaggiaV2PredictiveHarness pw;
+
+    // Boiler fill consumes eight ml. Even if an advanced transition would otherwise return
+    // while waiting for its pressure target, condition 3 must see the accumulated group water.
+    pw.update(GaggiaV2PredictiveSample{4.7f, 2.0f, 0.0f, 8.0f}, 11.0f, true);
+    // At 4 ml/s the dynamic valve curve predicts 6.392 bar, above the measured 6 bar.
+    // Condition 3 must still use the configured mechanical opening threshold.
+    pw.update(GaggiaV2PredictiveSample{6.0f, 4.0f, 8.0f, 24.1f}, 11.0f, true);
+
+    TEST_ASSERT_TRUE(pw.isOutputFlow());
+    TEST_ASSERT_EQUAL(GaggiaV2WaterInShot, pw.flowstartCondition);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(16.1f, pw.flowStartWaterPumped, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(16.1f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_TRUE(pw.valvePressure > 6.0f);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, pw.truePuckResistance);
+
+    pw.advancePredictedFlow(36.0f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(52.1f, pw.waterPumpedInShot, 0.001f);
+}
+
+void test_gaggia_v2_volume_fallback_stays_off_below_mechanical_valve(void) {
+    GaggiaV2PredictiveHarness pw;
+
+    pw.update(GaggiaV2PredictiveSample{4.7f, 2.0f, 0.0f, 8.0f}, 11.0f);
+    pw.update(GaggiaV2PredictiveSample{5.0f, 2.0f, 0.0f, 8.1f}, 11.0f);
+    pw.update(GaggiaV2PredictiveSample{4.5f, 2.0f, 0.0f, 30.0f}, 11.0f);
+
+    TEST_ASSERT_FALSE(pw.isOutputFlow());
+    TEST_ASSERT_EQUAL(GaggiaV2NoFlow, pw.flowstartCondition);
+}
+
+void test_gaggia_v2_forced_starts_report_post_mushroom_volume(void) {
+    GaggiaV2PredictiveHarness forced;
+    forced.update(GaggiaV2PredictiveSample{4.7f, 1.0f, 0.0f, 8.0f}, 11.0f);
+    forced.setIsForceStarted(true);
+    forced.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 20.0f}, 11.0f);
+
+    TEST_ASSERT_TRUE(forced.isOutputFlow());
+    TEST_ASSERT_EQUAL(GaggiaV2Forced, forced.flowstartCondition);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(12.0f, forced.flowStartWaterPumped, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(12.0f, forced.waterPumpedInShot, 0.001f);
+
+    GaggiaV2PredictiveHarness volumeEscape;
+    volumeEscape.update(GaggiaV2PredictiveSample{4.7f, 1.0f, 0.0f, 8.0f}, 11.0f);
+    volumeEscape.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 65.0f}, 11.0f);
+
+    TEST_ASSERT_TRUE(volumeEscape.isOutputFlow());
+    TEST_ASSERT_EQUAL(GaggiaV2Forced, volumeEscape.flowstartCondition);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(57.0f, volumeEscape.flowStartWaterPumped, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(57.0f, volumeEscape.waterPumpedInShot, 0.001f);
+}
+
 void test_gaggia_v2_predictive_weight_tracks_compact_extra_puck_values(void) {
     GaggiaV2PredictiveHarness pw;
 
@@ -422,5 +489,8 @@ void runAllPredictiveWeightTests(void) {
     RUN_TEST(test_gaggia_v2_predictive_weight_rejects_old_resistance_window_edge);
     RUN_TEST(test_gaggia_v2_predictive_weight_waits_when_resistance_outside_window);
     RUN_TEST(test_gaggia_v2_predictive_weight_starts_on_water_volume_fallback);
+    RUN_TEST(test_gaggia_v2_advanced_transition_reports_post_mushroom_volume);
+    RUN_TEST(test_gaggia_v2_volume_fallback_stays_off_below_mechanical_valve);
+    RUN_TEST(test_gaggia_v2_forced_starts_report_post_mushroom_volume);
     RUN_TEST(test_gaggia_v2_predictive_weight_tracks_compact_extra_puck_values);
 }
