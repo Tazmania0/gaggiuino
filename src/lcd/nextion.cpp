@@ -871,8 +871,9 @@ void disableFlush()
   {
     myNex.writeStr("page cleanDescale");
     myNex.writeStr("vis b1,0");
+    //avoid flickering during page update
+    delay(10);
   }
- 
 }
 #endif
 

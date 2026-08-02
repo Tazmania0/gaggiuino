@@ -403,6 +403,9 @@ static void modeSelect(void) {
       if (!currentState.steamSwitchState) steamTime = millis();
       backFlush(currentState);
       brewActive ? setBoilerOff() : justDoCoffee(runningCfg, currentState, false);
+      #ifdef HAVE_GAGGIA_V2
+        disableFlush();
+      #endif
       break;
     case OPERATION_MODES::OPMODE_steam:
       nonBrewModeActive = true;
