@@ -1394,7 +1394,13 @@ static void dutyUpdate()
            
               float tempFactor = mapRange(ACTIVE_PROFILE(runningCfg).setpoint-currentState.smootedTemperature,-5.0f ,3.0f, 100.0f,-50.0f,0,TransitionCurve::EASE_OUT);  
      //         pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
-    pidOutputCorrected = constrain(powerprofile.getFlow(&runningCfg.flowData, runningCfg.activeProfile) * runningCfg.powerfactor + pidOutput, 0, 100);
+    // Manual brewing has no active trace to replay, so use only PI output.
+    if (selectedOperationalMode != OPERATION_MODES::OPMODE_manual)
+    {
+      pidOutputCorrected = constrain(powerprofile.getFlow(&runningCfg.flowData, runningCfg.activeProfile) * runningCfg.powerfactor + pidOutput, 0, 100);
+    } else {
+      pidOutputCorrected = constrain(pidOutput, 0, 100);
+    }
    }
 #endif // PREDICTIVE_POWER
 /*
