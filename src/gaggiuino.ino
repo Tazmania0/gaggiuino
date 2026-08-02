@@ -543,6 +543,8 @@ void tryEepromWrite(const eepromValues_t &eepromValues) {
 #else
   setBoilerOff();
 #endif
+  // Start the potentially blocking EEPROM emulation write from a full watchdog interval.
+  watchdogReload();
   bool success = eepromWrite(eepromValues);
   watchdogReload(); // reload the watchdog timer on expensive operations
   if (success) {
