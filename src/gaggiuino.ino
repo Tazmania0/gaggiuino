@@ -519,7 +519,9 @@ static void lcdRefresh(void) {
     if (brewActive) {
       lcdSetBrewTimer((millis() > brewingTimer) ? (int)((millis() - brewingTimer) / 1000) : 0);
       lcdBrewTimerStart(); // nextion timer start
+      #ifndef USE_NEXTION_FLAGS
       lcdWarmupStateStop(); // Flagging warmup notification on Nextion needs to stop (if enabled)
+      #endif
     } else {
       lcdBrewTimerStop(); // nextion timer stop
     }
