@@ -885,74 +885,86 @@ static void brewDetect(void) {
   if (currentState.brewSwitchState) {
     if(!paramsReset) {
       lcdWakeUp();
-    #ifdef BREW_PREHEAT  
-    if (((ACTIVE_PROFILE(runningCfg).setpoint+2.0f)>=currentState.temperature)&&runningCfg.brewPreheat) //temperature is within 1c tolerance
-    {
-      char tmp[25];
-          unsigned int check = snprintf(tmp, sizeof(tmp), "Preheating %1u sec.",runningCfg.brewPreheat);
-          if (check > 0 && check <= sizeof(tmp)) {
-            lcdShowPopup(tmp);
-          }
-           setBoilerOn();
-       for(int8_t i=0; i<runningCfg.brewPreheat; i++)
-       {
-        delay(1000);
-        watchdogReload();
-       }       
-      
-    setBoilerOff();
-    }
-    #endif 
-    #ifdef BREW_PREHEAT_1
-    if (((OPERATION_MODES::OPMODE_descale!=selectedOperationalMode)||(OPERATION_MODES::OPMODE_flush!=selectedOperationalMode))
-          &&(millis() < brewpreheatTimer)&&((ACTIVE_PROFILE(runningCfg).setpoint+4.0f)>=currentState.smootedTemperature)){
-      //preheatPower=25.0f;
-      
-      preheatPower=33*powerprofile.getFlow();
-      if((currentState.smootedTemperature-ACTIVE_PROFILE(runningCfg).setpoint)>1.0f) preheatPower=preheatPower-10.0f;
-    //  lcdShowPopupNumber("Mode:",(uint16_t)selectedOperationalMode );
-      int PreheatSec = (int) (brewpreheatTimer-millis())/1000;
-      if ((PreheatSec>=2)&&(PreheatSec%2==0))
-      {
-        char tmp[25];
+      #ifdef PREDICTIVE_POWER
+      if ((!nonBrewModeActive) && (millis() < brewpreheatTimer) && ((ACTIVE_PROFILE(runningCfg).setpoint + 4.0f) >= currentState.smootedTemperature))
+      { 
+        #ifdef HAVE_PID  
+        preheatPower = runningCfg.powerfactor * powerprofile.getFlow(&runningCfg.flowData, runningCfg.activeProfile);
+        if ((currentState.smootedTemperature - ACTIVE_PROFILE(runningCfg).setpoint) > 1.0f)
+          preheatPower = preheatPower - 10.0f;
+        #else
+        systemState.preheatPhase = true;
+        predictivePower(currentState, ACTIVE_PROFILE(runningCfg).setpoint - currentState.temperature, runningCfg);
+        #endif  
+        //  lcdShowPopupNumber("Mode:",(uint16_t)selectedOperationalMode );
+      lcdWarmupStateStop(); // Flagging warmup notification on Nextion needs to stop (if enabled) 
+        int PreheatSec = (int)(brewpreheatTimer - millis()) / 1000;
+        if ((PreheatSec >= 2) && (PreheatSec % 2 == 0))
+        {
+          char tmp[25];
           unsigned int check = snprintf(tmp, sizeof(tmp), "Preheating %2i sec.", PreheatSec);
-          if (check > 0 && check <= sizeof(tmp)) {
+          if (check > 0 && check <= sizeof(tmp))
+          {
             lcdShowPopup(tmp);
           }
+        }
+        systemHealthTimer = millis() + HEALTHCHECK_EVERY;
+        return;
       }
-      
-      systemHealthTimer = millis() + HEALTHCHECK_EVERY;
-      return;
-    }
-    preheatPower = 0.0f;
-    brewpreheatTimer=0;
-    #endif  
+      #ifdef HAVE_PID
+      preheatPower = 0.0f;
+      #endif
+      brewpreheatTimer = millis();
+      if (selectedOperationalMode != OPERATION_MODES::OPMODE_manual) { powerprofile.brewStart(); flowerror = 255;}
+      #if defined(PREDICTIVE_POWER) and !defined(HAVE_PID)
+      systemState.preheatPhase = false;
+      #endif
+      #endif //PREDICTIVE_POWER
       brewParamsReset();
-      powerprofile.brewStart();
       paramsReset = true;
       brewActive = true;
-
     }
     // needs to be here as it creates a locking state soemtimes if not kept up to date during brew
     // mainly when shotWeight restriction kick in.
     systemHealthTimer = millis() + HEALTHCHECK_EVERY;
   } else {
-    #ifdef BREW_PREHEAT_1
-    preheatPower = 0.0f;
-    brewpreheatTimer=0;
-    #endif
-    brewActive = false;
-    if(currentState.waterPumped > 20.f)
-    {
-      powerprofile.brewStop();
-      
-      uint8_t flowerror = powerprofile.getflowError();
-      if (flowerror>8) lcdShowPopupNumber("Flow Error pct:",flowerror );
-    } else 
-    powerprofile.resetIndex();
-
-    currentState.pumpClicks = getAndResetClickCounter();
-    if(paramsReset) {
+     brewActive = false;
+      #ifdef PREDICTIVE_POWER
+          #ifdef HAVE_PID
+          preheatPower = 0.0f;
+          #endif
+          brewpreheatTimer = millis();
+          if (!nonBrewModeActive)
+          {
+            if (currentState.waterPumped > 10.0f)
+            {
+              // A completed profile has already finalized and captured its error. Only
+              // finalize here when a shot was stopped outside the profile-completion path.
+              if (flowerror == 255 && selectedOperationalMode != OPERATION_MODES::OPMODE_manual)
+              {
+                powerprofile.brewStop(&runningCfg.flowData, runningCfg.activeProfile);
+                flowerror = powerprofile.getflowError();
+             // lcdWriteWolumeError(powerprofile.getflowError());
+             // if (flowerror > 8) //  lcdShowPopupNumber("Flow Error pct:", flowerror);
+             // { 
+               // lcdWriteWolumeError(flowerror);
+                //char tmp[50];
+                //unsigned int check = snprintf(tmp, sizeof(tmp), "Volume error %2u%%.\\rConsider parameters save!", flowerror);
+                // if (check > 0 && check <= sizeof(tmp))
+                //   {
+                //    lcdShowPopup(tmp);
+                //  }
+              //}
+              }
+              
+            }
+            else
+              if (selectedOperationalMode != OPERATION_MODES::OPMODE_manual) powerprofile.resetIndex();
+          }
+      #endif // PREDICTIVE_POWER
+     currentState.pumpClicks = getAndResetClickCounter();
+     if (paramsReset)
+     {
       brewParamsReset();
       paramsReset = false;
     }
