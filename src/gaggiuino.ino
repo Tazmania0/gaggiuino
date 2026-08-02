@@ -1373,9 +1373,11 @@ static void dutyUpdate()
           if (heaterControl.Compute())
           { 
            pidOutputCorrected=pidOutput;
-#ifdef PREDICTIVE_POWER
-           pidOutputCorrected = constrain(pidOutputCorrected+preheatPower,0,100);    
-#endif      
+#ifndef PREDICTIVE_POWER
+           // Keep the final duty calculation common to PID builds without preheat support.
+           const float preheatPower = 0;
+#endif
+           pidOutputCorrected = constrain(pidOutputCorrected+preheatPower,0,100);
 #ifdef PREDICTIVE_POWER
 // float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
 //  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;  
