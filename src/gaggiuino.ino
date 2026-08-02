@@ -1380,7 +1380,8 @@ static void dutyUpdate()
 // float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
 //  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;  
 
-    if(brewActive&&!nonBrewModeActive&&(((ACTIVE_PROFILE(runningCfg).setpoint+3.0f)>=currentState.smootedTemperature))) 
+    // Hot-water mode has its own full-power path below; do not replay shot flow here.
+    if (brewActive && !currentState.hotWaterSwitchState && !nonBrewModeActive && (((ACTIVE_PROFILE(runningCfg).setpoint + 3.0f) >= currentState.smootedTemperature)))
     { //profile.globalStopConditions.time
 #ifdef HAVE_GAGGIA_V2       
             const float powerfactor = (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400// (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400
