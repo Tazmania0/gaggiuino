@@ -697,10 +697,10 @@ void addMainExtractionPhasesAndRamp() {
 
         if (fpStart > 0.f && fpHold > 0) {
           addFlowPhase(Transition{ fpStart }, holdLimit, fpHold, -1, -1, -1, -1);
-          rampPhaseIndex = rampPhaseIndex > 0 ? rampPhaseIndex : profile.phaseCount() - 1;
+          if (rampPhaseIndex < 0) rampPhaseIndex = static_cast<int>(profile.phaseCount()) - 1;
         }
         addFlowPhase(Transition{ fpStart, fpEnd, curve, curveTime }, ACTIVE_PROFILE(runningCfg).tfProfilingPressureRestriction, curveTime, -1, -1, -1, -1);
-        rampPhaseIndex = rampPhaseIndex > 0 ? rampPhaseIndex : profile.phaseCount() - 1;
+        if (rampPhaseIndex < 0) rampPhaseIndex = static_cast<int>(profile.phaseCount()) - 1;
       }
       else { // pressure based profiling enabled
         /* Setting the phase specific restrictions */
@@ -715,10 +715,10 @@ void addMainExtractionPhasesAndRamp() {
 
         if (ppStart > 0.f && ppHold > 0) {
           addPressurePhase(Transition{ ppStart }, holdLimit, ppHold, -1, -1, -1, -1);
-          rampPhaseIndex = rampPhaseIndex > 0 ? rampPhaseIndex : profile.phaseCount() - 1;
+          if (rampPhaseIndex < 0) rampPhaseIndex = static_cast<int>(profile.phaseCount()) - 1;
         }
         addPressurePhase(Transition{ ppStart, ppEnd, curve, curveTime }, ACTIVE_PROFILE(runningCfg).tpProfilingFlowRestriction, curveTime, -1, -1, -1, -1);
-        rampPhaseIndex = rampPhaseIndex > 0 ? rampPhaseIndex : profile.phaseCount() - 1;
+        if (rampPhaseIndex < 0) rampPhaseIndex = static_cast<int>(profile.phaseCount()) - 1;
       }
     }
 
@@ -748,21 +748,27 @@ void addMainExtractionPhasesAndRamp() {
     addPressurePhase(Transition(9.f), -1, -1, -1, -1, -1, -1);
   }
 
-  rampPhaseIndex = rampPhaseIndex > 0 ? rampPhaseIndex : profile.phaseCount() - 1;
+  if (rampPhaseIndex < 0) rampPhaseIndex = static_cast<int>(profile.phaseCount()) - 1;
   insertRampPhaseIfNeeded(rampPhaseIndex);
 }
 
 // ------------ Insert a ramp phase in the rampPhaseIndex position ------------ //
-void insertRampPhaseIfNeeded(size_t rampPhaseIndex) {
+void insertRampPhaseIfNeeded(int rampPhaseIndex) {
   uint16_t rampTime = ACTIVE_PROFILE(runningCfg).preinfusionRamp;
   TransitionCurve rampCurve = (TransitionCurve)ACTIVE_PROFILE(runningCfg).preinfusionRampSlope;
 
-  if (rampPhaseIndex <= 0 || rampTime <= 0 || rampCurve == TransitionCurve::INSTANT) { // No ramp needed
+  // This setting belongs to the soak-to-profile transition. The Nextion preview also
+  // omits it when soak is disabled, so a stale ramp value must not create a hidden phase.
+  if (!ACTIVE_PROFILE(runningCfg).soakState ||
+      rampPhaseIndex < 0 ||
+      static_cast<size_t>(rampPhaseIndex) >= profile.phaseCount() ||
+      rampTime == 0 ||
+      rampCurve == TransitionCurve::INSTANT) {
     return;
   }
 
   // Get the phase currently in rampPhaseIndex - this is the phase we want to ramp to
-  Phase targetPhase = profile.phases[rampPhaseIndex];
+  Phase targetPhase = profile.phases[static_cast<size_t>(rampPhaseIndex)];
   float targetValue = targetPhase.target.isInstant() ? targetPhase.target.end : targetPhase.target.start;
 
   if (targetValue <= 0) { // No ramp needed, next phase will perform a ramp.
@@ -774,7 +780,7 @@ void insertRampPhaseIfNeeded(size_t rampPhaseIndex) {
     .target         = Transition(targetValue, rampCurve, rampTime * 1000),
     .restriction    = -1,
     .stopConditions = PhaseStopConditions{ .time=rampTime * 1000 }
-  }, rampPhaseIndex);
+  }, static_cast<size_t>(rampPhaseIndex));
 }
 
 void addFillBasketPhase(float flowRate) {
