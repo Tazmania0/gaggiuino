@@ -80,7 +80,7 @@ void setup(void) {
 
   // Initialize LED
   led.begin();
-  led.setColor(9u, 0u, 9u); // WHITE
+  led.setColor(9u, 0u, 9u, 0u); // WHITE
   // Init the tof sensor
   tof.init(currentState);
   //tof.init
@@ -1315,22 +1315,23 @@ static void cpsInit(eepromValues_t &eepromValues) {
 }
 
 static void doLed(void) {
+  // Keep the selected scene, but make active heater demand immediately visible.
   if (runningCfg.ledDisco && brewActive) {
     switch(lcdCurrentPageId) {
       case NextionPage::BrewGraph:
       case NextionPage::BrewManual:
 		//led.setDisco(led.CLASSIC);
-        led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
+        led.setDisco(led.CLASSIC,systemState.heaterState);
         break;
       case NextionPage::Flush:
-        led.setDisco(led.STROBE);
+        led.setDisco(led.STROBE,systemState.heaterState);
         break;
       case NextionPage::Descale:
-        led.setDisco(led.DESCALE);
+        led.setDisco(led.DESCALE,systemState.heaterState);
         break;
       default:
        // led.setColor(0, 0, 0);
-       led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
+       led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB, runningCfg.ledW);
         break;
     }
   } else {
@@ -1343,7 +1344,7 @@ static void doLed(void) {
         }
       default: // intentionally fall through
        // led.setColor(runningCfg.ledR, runningCfg.ledG, runningCfg.ledB);
-        led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB);
+        led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB, runningCfg.ledW);
   }
 }
 }
