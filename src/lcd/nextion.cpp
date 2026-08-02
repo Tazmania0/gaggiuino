@@ -876,6 +876,24 @@ void disableFlush()
 }
 #endif
 
+#ifdef PREDICTIVE_POWER
+void lcdWriteVolumeError(uint8_t error)
+{
+  char tmp[60];
+  if (lcdCurrentPageId == NextionPage::BrewGraph) {
+    const char *color = error < 8 ? "WHITE" : "YELLOW";
+    unsigned int check = snprintf(tmp, sizeof(tmp), "xstr 220,00,57,13,0,%s,BLACK,0,1,1,\"E=%3u%%\"", color, error);
+    if (check > 0 && check < sizeof(tmp)) {
+      myNex.writeStr(tmp);
+    }
+  } else if (error > 8) {
+    unsigned int check = snprintf(tmp, sizeof(tmp), "Volume error %2u%%.\\rConsider parameters save!", error);
+    if (check > 0 && check < sizeof(tmp)) {
+      lcdShowPopup(tmp);
+    }
+  }
+}
+#endif
 void trigger1(void) { lcdSaveSettingsTrigger(); }
 void trigger2(void) { lcdScalesTareTrigger(); }
 void trigger3(void) { lcdHomeScreenScalesTrigger(); }

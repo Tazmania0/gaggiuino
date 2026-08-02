@@ -93,6 +93,7 @@ unsigned long flowTimer;
 unsigned long steamTime;
 #ifdef PREDICTIVE_POWER
 unsigned long brewpreheatTimer;
+uint8_t flowerror = 255;
 #ifdef HAVE_PID
 float preheatPower = 0.0f;
 #endif

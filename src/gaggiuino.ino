@@ -477,6 +477,16 @@ static void lcdRefresh(void) {
         if (homeScreenScalesEnabled) lcdSetWeight(currentState.weight);
         break;
       case NextionPage::BrewGraph:
+            #if defined(EXTRA_PUCK_DATA) && defined(PREDICTIVE_POWER)
+            if(flowerror>254)
+            {
+               lcdSetPuckData(lcdCurrentPageId,currentState);
+            }
+            else
+            { //lcdShowPopup("1");
+              lcdWriteVolumeError(flowerror);
+            }
+            #endif
       case NextionPage::BrewManual:
         // temp decimal handling
         tempDecimal = (currentState.waterTemperature - (uint16_t)currentState.waterTemperature) * 10;
@@ -819,10 +829,17 @@ static void profiling(void) {
       setPumpOff();
       closeValve();
       brewActive = false;
-      powerprofile.brewStop(); 
-      uint8_t flowerror = powerprofile.getflowError();
-      if (flowerror>8) lcdShowPopupNumber("Flow Error pct:",flowerror );
-
+      #ifdef PREDICTIVE_POWER
+      if (selectedOperationalMode != OPERATION_MODES::OPMODE_manual)
+      {
+        powerprofile.brewStop(&runningCfg.flowData, runningCfg.activeProfile);
+        flowerror = powerprofile.getflowError();
+      }
+      #else
+      powerprofile.brewStop();
+      uint8_t legacyFlowError = powerprofile.getflowError();
+      if (legacyFlowError > 8) lcdShowPopupNumber("Flow Error pct:", legacyFlowError);
+      #endif
     } else if (currentPhase.getType() == PHASE_TYPE::PHASE_TYPE_PRESSURE) {
       float newBarValue = currentPhase.getTarget();
       float flowRestriction =  currentPhase.getRestriction();
