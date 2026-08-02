@@ -69,18 +69,31 @@ void setPumpPressure(const float targetPressure, const float flowRestriction, co
 }
 
 void setPumpOff(void) {
+  #ifdef HAVE_GAGGIA_V2
+    getPumpLoadState(0u);
+  #endif
   pump.set(0);
+
 }
 
 void setPumpFullOn(void) {
+  #ifdef HAVE_GAGGIA_V2
+    getPumpLoadState(PUMP_RANGE);
+  #endif
   pump.set(PUMP_RANGE);
 }
 
 void setPumpToRawValue(const uint8_t val) {
+  #ifdef HAVE_GAGGIA_V2
+    getPumpLoadState(val);
+  #endif
   pump.set(val);
 }
 
 void pumpStopAfter(const uint8_t val) {
+  #ifdef HAVE_GAGGIA_V2
+    getPumpLoadState(val);
+  #endif
   pump.stopAfter(val);
 }
 
@@ -148,3 +161,19 @@ void setPumpFlow(const float targetFlow, const float pressureRestriction, const 
     setPumpToRawValue(pumpPct * PUMP_RANGE);
   }
 }
+
+
+#ifdef HAVE_GAGGIA_V2
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern SensorState currentState;
+#ifdef __cplusplus
+}
+#endif
+
+// This function is used to set the pump load state for the Gaggia V2
+void getPumpLoadState(uint8_t val) {
+  currentState.pumpLoadState = val;
+}
+#endif
