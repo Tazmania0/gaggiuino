@@ -1396,6 +1396,11 @@ char tmp[25];
                 pidOutputCorrected = 0.0f;
                 pidOutput = 0.f;
             }
+            // Hot-water mode matches the non-PID path: heat at full power up to MAX_WATER_TEMP.
+            if (currentState.hotWaterSwitchState && currentState.temperature < MAX_WATER_TEMP)
+            {
+              pidOutputCorrected = 100.0f;
+            }
             #if defined(EXTRA_PUCK_DATA) && defined(PREDICTIVE_POWER)
             // The puck overlay shows the final duty after every PID correction and safety override.
             currentState.heaterPower = pidOutputCorrected;
