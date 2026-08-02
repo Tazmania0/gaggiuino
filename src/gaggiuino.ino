@@ -1396,7 +1396,11 @@ char tmp[25];
                 pidOutputCorrected = 0.0f;
                 pidOutput = 0.f;
             }
-          
+            #if defined(EXTRA_PUCK_DATA) && defined(PREDICTIVE_POWER)
+            // The puck overlay shows the final duty after every PID correction and safety override.
+            currentState.heaterPower = pidOutputCorrected;
+            #endif
+
             onTime = (pidOutputCorrected * runningCfg.hpwr) / 100;
             offTime = runningCfg.hpwr - onTime;
           } 
