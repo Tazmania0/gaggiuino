@@ -142,7 +142,12 @@ void setup(void) {
   */
 //init pid timer
   PidTimer();
-
+  // Report a failed EEPROM integrity check only after its replacement values are visible.
+  if (defaultData)
+  {
+    lcdShowPopup("Applied defaults!!!");
+    defaultData = false;
+  }
 
   #endif
   iwdcInit();
