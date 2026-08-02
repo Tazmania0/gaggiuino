@@ -204,20 +204,20 @@ static void sensorsRead(void) {
 }
 
 static void sensorReadSwitches(void) {
-  #ifdef BREW_PREHEAT_1
+  #ifdef PREDICTIVE_POWER
   static bool brewSwitch = false;
   #endif
   
   currentState.brewSwitchState = brewState();
   currentState.steamSwitchState = steamState();
   currentState.hotWaterSwitchState = waterPinState() || (currentState.brewSwitchState && currentState.steamSwitchState); // use either an actual switch, or the GC/GCP switch combo
-  #ifdef BREW_PREHEAT_1
-  if(currentState.brewSwitchState)
+  #ifdef PREDICTIVE_POWER
+  if(currentState.brewSwitchState&&!currentState.hotWaterSwitchState)
   {
     if (!brewSwitch)
-    brewpreheatTimer=millis()+ BREW_PREHEAT_TIME;
+    brewpreheatTimer= runningCfg.brewPreheat && (selectedOperationalMode != OPERATION_MODES::OPMODE_manual) ?  millis() + runningCfg.Preheat : millis();
   }
-  else brewpreheatTimer=0;
+  else brewpreheatTimer=millis();
   brewSwitch = currentState.brewSwitchState;
   #endif
 }
@@ -1281,7 +1281,7 @@ static void dutyUpdate()
           if (heaterControl.Compute())
           { 
            pidOutputCorrected=pidOutput;
-#ifdef BREW_PREHEAT_1
+#ifdef PREDICTIVE_POWER
            pidOutputCorrected = constrain(pidOutputCorrected+preheatPower,0,100);    
 #endif      
 #ifdef PREDICTIVE_POWER
