@@ -91,7 +91,8 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
       } else { 
         #ifdef PREDICTIVE_POWER //reduce boiler temperature afer shot or steam mode 
         #ifdef EXTRA_OPTIONS
-          if (runningCfg.CoolingDown) {
+            if(runningCfg.CoolingDown)
+              {
         #endif
           if ((sensorTemperature > (brewTempSetPoint + 4.0f)) && (brewTempSetPoint > 40.0f))
           {
@@ -104,9 +105,9 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
           //  setPumpOff();
           //  closeValve();
           }
-        #ifdef EXTRA_OPTIONS
-          }
-        #endif
+      #ifdef EXTRA_OPTIONS
+        }
+      #endif
         #endif   
         setBoilerOff();
       }
@@ -116,7 +117,7 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
     }
     #else //HAVE_PID 
      #ifdef EXTRA_OPTIONS
-     if (runningCfg.CoolingDown)
+     if(runningCfg.CoolingDown)
      {
      #endif
      if ((sensorTemperature > (brewTempSetPoint + 4.0f)) && (brewTempSetPoint > 40.0f))
@@ -131,8 +132,8 @@ void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentSt
           //  closeValve();
           }
        #ifdef EXTRA_OPTIONS
-       }
-       #endif
+        }
+      #endif
        
   #endif //HAVE_PID  
 
