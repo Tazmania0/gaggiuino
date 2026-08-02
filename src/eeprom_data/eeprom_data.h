@@ -134,6 +134,7 @@ struct eepromValues_t {
   uint8_t  ledR;
   uint8_t  ledG;
   uint8_t  ledB;
+  uint8_t  ledW; // White LED brightness
   #ifdef HAVE_PID
   float bGain; //Boiler gain
   uint16_t bTimeConstant; //Boiler timeconstant
