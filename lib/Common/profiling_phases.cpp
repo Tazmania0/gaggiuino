@@ -124,7 +124,9 @@ void PhaseProfiler::updatePhase(uint32_t timeInShot, SensorState& state) {
 
   if (phaseIdx >= profile.phaseCount() || profile.globalStopConditions.isReached(state, timeInShot)) {
     currentPhaseIdx = profile.phaseCount();
-    currentPhase.update(currentPhaseIdx - 1, profile.phases[phaseIdx], timeInPhase);
+    if (currentPhaseIdx > 0) {
+      currentPhase.update(currentPhaseIdx - 1, profile.phases[currentPhaseIdx - 1], timeInPhase);
+    }
     return;
   }
 
