@@ -676,6 +676,14 @@ void lcdSaveFlowDataTrigger(void)
 }
 #endif
 
+void lcdLedBrightnessTrigger(void) {
+//  uint8_t newTankLed = getTankLed();
+//  setTankLed(newTankLed);
+}
+
+void setTankLed(uint8_t newTankLed) {
+ //  analogWrite(ledPin, newTankLed);
+}
 //#############################################################################################
 //###############################____PROFILING_CONTROL____#####################################
 //#############################################################################################
