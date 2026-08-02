@@ -885,7 +885,12 @@ static void profiling(void) {
       setPumpFlow(newFlowValue, pressureRestriction, currentState);
     }
   } else {
+    #ifdef HAVE_GAGGIA_V2 
+    // preventS PUMP deactivation during pressure maintaining phase 
+    if (!systemState.auxPumpAction) setPumpOff();
+    #else
     setPumpOff();
+    #endif
     closeValve();
   }
   // Keep that water at temp
