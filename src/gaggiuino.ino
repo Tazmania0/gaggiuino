@@ -172,6 +172,17 @@ void loop(void) {
     setPumpOff();
     closeValve();
   }
+  // Retained for experimentation; automatic cooldown is intentionally disabled.
+  #if 0
+   if ((currentState.smootedTemperature >  (ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp + 4.0f)) &&  ACTIVE_PROFILE(runningCfg).setpoint > 40 &&  !systemState.auxPumpAction
+   && !currentState.steamSwitchState && systemState.startupInitFinished && !brewActive)
+   {
+      systemState.auxPumpAction = true;
+      AuxPumpActionTimer = millis() + 200;
+      openValve();
+      setPumpToRawValue(3);
+   }
+   #endif
   #endif
 
   modeSelect();
