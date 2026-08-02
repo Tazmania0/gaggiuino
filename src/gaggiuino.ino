@@ -1131,6 +1131,25 @@ static inline void sysHealthCheck(float pressureThreshold) {
       }
     }
     closeValve();
+    #ifdef HAVE_GAGGIA_V2
+     if(((currentState.smoothedPressure < MAINTAIN_SYS_PRESSURE)  )
+          && !currentState.steamSwitchState && systemState.startupInitFinished )
+     {
+      if(currentState.smootedTemperature < 100.0f)
+        {
+             setPumpToRawValue(50);
+        }
+      else
+      { 
+        setPumpToRawValue(10);
+      }
+     AuxPumpActionTimer = millis() + 500; 
+     systemState.auxPumpAction = true;
+     }
+    #else
+      //TODO implemet cooling in case of Gaggia Classic
+    #endif   
+
     systemHealthTimer = millis() + HEALTHCHECK_EVERY;
   }
   // Throwing a pressure release countodown.
