@@ -1193,7 +1193,7 @@ static inline void sysHealthCheck(float pressureThreshold) {
 
   if (currentState.smoothedPressure >= pressureThreshold && currentState.temperature < 100.f) {
     if (millis() >= systemHealthTimer - 3500ul && millis() <= systemHealthTimer - 500ul) {
-      char tmp[25];
+      char tmp[30];
       int countdown = (int)(systemHealthTimer-millis())/1000;
       unsigned int check = snprintf(tmp, sizeof(tmp), "Dropping beats in: %i", countdown);
       if (check > 0 && check <= sizeof(tmp)) {
@@ -1351,15 +1351,15 @@ static void doLed(void) {
 
 
 void lcdShowPopupNumber(const char *msg,uint16_t val) {
-  char tmp[25];
+  char tmp[30];
           unsigned int check = snprintf(tmp, sizeof(tmp), "%s  %1u",msg,val);
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
           }}
 
 void lcdShowPopupFloat(const char *msg,float val) {
-  char tmp[25];
-          unsigned int check = snprintf(tmp, sizeof(tmp), "%s  %3.3f",msg,val);
+  char tmp[30];
+          unsigned int check = snprintf(tmp, sizeof(tmp), "%s  %3.3f",msg,(double)val);
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
           }}
