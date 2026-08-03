@@ -92,6 +92,8 @@ flow trace. Until the profile is saved, the learned data is only in RAM and can
 be lost on reload or reboot. With repeatable shots and converged flow data,
 predictive heating can provide approximately 1-2 C brew-temperature stability;
 it remains dependent on the boiler, sensor placement, heater, pump, and shot.
+The shortcut is a long press on the lower-right `WATER LEVEL` area; it saves the
+active profile and its recorded flow data.
 
 At the end of a profiled shot, the Brew Graph shows the recorded-flow mismatch
 as `E=nn%`. It turns yellow at 8% or higher, prompting the user to review the
