@@ -81,9 +81,11 @@ a scale or a calibration measurement.
 
 `HAVE_PID` enables the Smith-predictor PI controller. `PREDICTIVE_POWER` adds
 a learned, per-profile flow trace to the heater command. It records flow during
-shots, averages repeated shots, stores the trace with the profile, and replays
-it during the next matching profiled brew. Manual brewing bypasses trace replay;
-hot-water mode retains its full-power temperature limit.
+shots, updates each trace point with a four-part running average, stores the
+trace with the profile, and replays it during the next matching profiled brew.
+Each new measurement replaces one quarter of its stored point; it is not a
+single-shot update or a whole-trace average. Manual brewing bypasses trace
+replay; hot-water mode retains its full-power temperature limit.
 
 After each recording shot, save the profile from the HMI to persist the updated
 flow trace. Until the profile is saved, the learned data is only in RAM and can
