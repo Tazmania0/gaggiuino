@@ -36,6 +36,11 @@ be used on another development machine.
 - Fill-basket and profile logic respect the mechanical valve threshold. The
   firmware also maintains a V2-specific idle boiler pressure so the spring
   valve starts from a repeatable condition.
+- With `EXTRA_OPTIONS`, the HMI CoolDown setting can replace overheated boiler
+  water while the machine is idle. Above the active brew target by 4 C, it
+  briefly opens the valve and runs the pump, then lets the incoming water pull
+  the boiler back toward brew temperature. It does not trigger merely because
+  the boiler is warming toward its target.
 - Pump volume is modeled in ml per pump click. Line frequency
   changes the number of clicks per second, not the calibrated volume per click.
   The pressure curve is fitted to the [CEME E5-60 pump data](https://www.cemegroup.com/solenoid-pump/e5-60);
