@@ -93,6 +93,12 @@ be lost on reload or reboot. With repeatable shots and converged flow data,
 predictive heating can provide approximately 1-2 C brew-temperature stability;
 it remains dependent on the boiler, sensor placement, heater, pump, and shot.
 
+At the end of a profiled shot, the Brew Graph shows the recorded-flow mismatch
+as `E=nn%`. It turns yellow at 8% or higher, prompting the user to review the
+shot and save the profile when the new trace is representative. This makes the
+flow-error indicator a deliberate part of the learning workflow rather than an
+unexplained warning.
+
 The active HMI help page provides these starting points. They are suggested
 model and controller values, not universal calibration values; tune them to the
 actual machine. `b.Gain`, `b.TC`, and `b.Delay` are the Smith boiler-model
