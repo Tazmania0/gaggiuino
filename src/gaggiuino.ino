@@ -1465,7 +1465,7 @@ void PidTimer()
     _timerPeriodP = 5000; // set the timer period to 5000 microseconds (5 millisecond)
   } else
   {
-    _timerPeriodP = 4166; // set the timer period to  4166 microseconds (5 millisecond)
+    _timerPeriodP = 4166; // set the timer period to  4166 microseconds (4.16 millisecond)
   }
   _timerP->setMode(_timerChannelP, TIMER_OUTPUT_COMPARE);
   _timerP->setOverflow(_timerPeriodP, MICROSEC_FORMAT);
