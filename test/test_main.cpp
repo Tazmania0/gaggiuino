@@ -4,6 +4,7 @@
 #include "./tests/test_profile_serializer.cpp"
 #include "./tests/test_smith_predictor.cpp"
 #include "./tests/test_smith_predictor_advanced.cpp"
+#include "./tests/test_gaggiuino_pid.cpp"
 
 int main(int argc, char **argv) {
     UNITY_BEGIN();
@@ -11,6 +12,7 @@ int main(int argc, char **argv) {
     runAllPumpTests();
     runAllSmithPredictorTests();
     runAllSmithPredictorAdvancedTests();
+    runAllGaggiuinoPIDTests();
     runAllProfileSerializerTests();
     UNITY_END();
 }
