@@ -1385,58 +1385,64 @@ void lcdShowPopupFloat(const char *msg,float val) {
 
 #ifdef HAVE_PID
 static void dutyUpdate()
-{ 
+{
           float pidOutputCorrected = 0.f;
 
           if (heaterControl.Compute())
-          { 
-           pidOutputCorrected=pidOutput;
-#ifndef PREDICTIVE_POWER
-           // Keep the final duty calculation common to PID builds without preheat support.
-           const float preheatPower = 0;
-#endif
-           pidOutputCorrected = constrain(pidOutputCorrected+preheatPower,0,100);
+          {
+            pidOutputCorrected = pidOutput;
+            #ifndef PREDICTIVE_POWER
+            // Keep the final duty calculation common to PID builds without preheat support.
+            const float preheatPower = 0;
+            #endif
+           pidOutputCorrected = constrain(pidOutputCorrected + preheatPower, 0, 100);
 #ifdef PREDICTIVE_POWER
-// float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
-//  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;  
+            // float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
+            //  float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;
 
     // Hot-water mode has its own full-power path below; do not replay shot flow here.
     if (brewActive && !currentState.hotWaterSwitchState && !nonBrewModeActive && (((ACTIVE_PROFILE(runningCfg).setpoint + 3.0f) >= currentState.smootedTemperature)))
-    { //profile.globalStopConditions.time
-#ifdef HAVE_GAGGIA_V2       
-            const float powerfactor = (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400// (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400
-        //  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor
+            { // profile.globalStopConditions.time
+            #if 0
+#ifdef HAVE_GAGGIA_V2
+//            const float powerfactor = (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400// (100.0f * 340.0f) / 900.0f; // 10 times maps power 0-100 340 go to 400
+//  const float tempFactor = 45.0f*(100.0f-((219.0f*100.0f+25.0f)/220.0f)); // 30.0f -- approx 10% more power for every degree difference 1ml water with temperature 25C drops boiler temperature by tempFactor
 #else
-            const float powerfactor = (100.0f * 315.0f) / 1200.0f;                           // 10 times maps power 0-100
-            const float tempFactor = 30.0f * (100.0f - ((99.0f * 100.0f + 25.0f) / 100.0f)); // 1ml water with temperature 25C drops boiler temperature by tempFactor
+   //     const float powerfactor = (100.0f * 315.0f) / 1200.0f;                           // 10 times maps power 0-100
+   //     const float tempFactor = 30.0f * (100.0f - ((99.0f * 100.0f + 25.0f) / 100.0f)); // 1ml water with temperature 25C drops boiler temperature by tempFactor
 #endif
-            // pidOutput=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
-           
-              float tempFactor = mapRange(ACTIVE_PROFILE(runningCfg).setpoint-currentState.smootedTemperature,-5.0f ,3.0f, 100.0f,-50.0f,0,TransitionCurve::EASE_OUT);  
-     //         pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
-    // Manual brewing has no active trace to replay, so use only PI output.
-    if (selectedOperationalMode != OPERATION_MODES::OPMODE_manual)
-    {
-      pidOutputCorrected = constrain(powerprofile.getFlow(&runningCfg.flowData, runningCfg.activeProfile) * runningCfg.powerfactor + pidOutput, 0, 100);
-    } else {
-      pidOutputCorrected = constrain(pidOutput, 0, 100);
-    }
-   }
-#endif // PREDICTIVE_POWER
+#endif
+              // pidOutput=(uint8_t)constrain((currentState.smoothedPumpFlow * powerfactor + tempFactor*delta),0,100);
+
+        //         float tempFactor = mapRange(ACTIVE_PROFILE(runningCfg).setpoint-currentState.smootedTemperature,-5.0f ,3.0f, 100.0f,-50.0f,0,TransitionCurve::EASE_OUT);
+        //         pidOutputCorrected = constrain((max(currentState.smoothedPumpFlow,0.2f) * powerfactor + tempFactor + pidOutput), 0, 100);
+        // pidOutputCorrected = constrain(powerprofile.getFlow() * powerfactor + 0* tempFactor + pidOutput, 0, 100);
+        // Manual brewing has no active trace to replay, so use only PI output.
+        if (selectedOperationalMode != OPERATION_MODES::OPMODE_manual)
+        {
+           pidOutputCorrected = constrain(powerprofile.getFlow(&runningCfg.flowData,runningCfg.activeProfile) * runningCfg.powerfactor + pidOutput, 0, 100);
+        }
+        else
+        {
+           pidOutputCorrected = constrain(pidOutput, 0, 100);
+        }
+
+            }
+#endif      // PREDICTIVE_POWER
 /*
 char tmp[25];
           unsigned int check = snprintf(tmp, sizeof(tmp), "tEMP  %3.1F",(currentState.smootedTemperature+runningCfg.offsetTemp-pidSetpoint));
           if (check > 0 && check <= sizeof(tmp)) {
             lcdShowPopup(tmp);
           }*/
-           
-            if (((currentState.smoothedPressure > steamThreshold_) && currentState.steamSwitchState)||((currentState.smootedTemperature+runningCfg.offsetTemp-pidSetpoint)>=4.0f))
+
+            if (((currentState.smoothedPressure > steamThreshold_) && currentState.steamSwitchState) || ((currentState.smootedTemperature + runningCfg.offsetTemp - pidSetpoint) >= 4.0f))
             {
-                pidOutputCorrected = 0.0f;
-                pidOutput = 0.f;
+        pidOutputCorrected = 0.0f;
+        pidOutput = 0.f;
             }
             // Hot-water mode matches the non-PID path: heat at full power up to MAX_WATER_TEMP.
-            if (currentState.hotWaterSwitchState && currentState.temperature < MAX_WATER_TEMP)
+            if(currentState.hotWaterSwitchState && (currentState.temperature < MAX_WATER_TEMP))
             {
               pidOutputCorrected = 100.0f;
             }
@@ -1444,13 +1450,10 @@ char tmp[25];
             // The puck overlay shows the final duty after every PID correction and safety override.
             currentState.heaterPower = pidOutputCorrected;
             #endif
-
             onTime = (pidOutputCorrected * runningCfg.hpwr) / 100;
             offTime = runningCfg.hpwr - onTime;
-          } 
-
+          }
 }
-
 
 void PidTimer()
 {
