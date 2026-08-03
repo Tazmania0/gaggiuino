@@ -8,7 +8,7 @@ webserver/src/build
 webserver/src/stack/secrets.h
 webserver/data
 gaggiuino.ino.cpp
-extra_defines.ini
+#extra_defines.ini
 *.code-workspace
 ignore/smithp.cpp..before buffer
 ignore/smithp.h.before-buffer
