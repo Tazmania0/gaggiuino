@@ -107,8 +107,9 @@ public:
       #ifdef EXTRA_PUCK_DATA
       if (!predictiveWeightStarted) state.waterPumpedInShot = waterAfterMushroom;
       #endif
-      // Keep the physical flow observation (status 1/2) visible, but do not allow it to
-      // seed the virtual scale until puck absorption and group headspace are accounted for.
+      // A pressure-target transition has observed outlet flow but is not a reliable V2
+      // extraction start. Keep its existing dose + headspace fill requirement. A normal
+      // (status 1) hydraulic-resistance start enables predictiveWeightStarted directly below.
       if (waterAfterMushroom > volumeFlowStart) predictiveWeightStarted = true;
       return;
     }
@@ -298,6 +299,12 @@ public:
     state.flowStartWaterPumped = waterAfterMushroom;
     #endif
     outputFlowStarted = true;
+    // Status 1 is the observed change from filling to extraction. Do not apply the
+    // dose + 5 ml fallback a second time here: that volume has already passed the
+    // mushroom valve before the hydraulic condition was satisfied.
+    #ifdef HAVE_GAGGIA_V2
+    predictiveWeightStarted = true;
+    #endif
 
     #ifdef EXTRA_PUCK_DATA
     state.flowstartCondition = flowstart::Normal;

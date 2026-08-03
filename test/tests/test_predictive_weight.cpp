@@ -135,6 +135,9 @@ public:
         flowstartCondition = GaggiaV2Normal;
         flowStartWaterPumped = waterPumpedInShot;
         outputFlowStarted = true;
+        // Status 1 has observed the fill-to-extraction transition. The volume fallback
+        // is only for cases where this hydraulic observation never becomes valid.
+        predictiveWeightStarted = true;
     }
 
     void advancePredictedFlow(float volume) {
@@ -338,20 +341,23 @@ void test_gaggia_v2_predictive_weight_starts_on_true_resistance_window(void) {
     GaggiaV2PredictiveHarness pw;
 
     for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
-        pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 9.1f}, 18.0f);
+        pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 6.1f}, 7.0f);
     }
 
     TEST_ASSERT_TRUE(pw.hasPhysicalOutputFlow());
-    TEST_ASSERT_FALSE(pw.isOutputFlow());
+    TEST_ASSERT_TRUE(pw.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2Normal, pw.flowstartCondition);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(6.1f, pw.flowStartWaterPumped, 0.001f);
     TEST_ASSERT_TRUE(pw.truePuckResistance >= gaggiaV2TruePuckResistanceMin);
     TEST_ASSERT_TRUE(pw.truePuckResistance <= gaggiaV2TruePuckResistanceMax);
 
-    pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 23.1f}, 18.0f);
-    TEST_ASSERT_TRUE(pw.isOutputFlow());
+    // Filling reached 6 ml when status 1 was observed. The following 36 ml are the
+    // extraction volume, so the diagnostic total is about 42 ml rather than dose + 5 + 36.
+    pw.advancePredictedFlow(36.0f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(42.1f, pw.waterPumpedInShot, 0.001f);
 }
 
-void test_gaggia_v2_predictive_weight_waits_for_group_volume_after_boiler_fill(void) {
+void test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boiler_fill(void) {
     GaggiaV2PredictiveHarness pw;
 
     pw.update(GaggiaV2PredictiveSample{4.7f, 1.0f, 0.0f, 4.0f}, 18.0f);
@@ -366,11 +372,9 @@ void test_gaggia_v2_predictive_weight_waits_for_group_volume_after_boiler_fill(v
     }
 
     TEST_ASSERT_TRUE(pw.hasPhysicalOutputFlow());
-    TEST_ASSERT_FALSE(pw.isOutputFlow());
-    TEST_ASSERT_EQUAL(GaggiaV2Normal, pw.flowstartCondition);
-
-    pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 27.1f}, 18.0f);
     TEST_ASSERT_TRUE(pw.isOutputFlow());
+    TEST_ASSERT_EQUAL(GaggiaV2Normal, pw.flowstartCondition);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(9.1f, pw.flowStartWaterPumped, 0.001f);
 }
 
 void test_gaggia_v2_predictive_weight_rejects_old_resistance_window_edge(void) {
@@ -485,7 +489,7 @@ void runAllPredictiveWeightTests(void) {
     RUN_TEST(test_gaggia_v2_predictive_weight_stays_off_below_valve_pressure);
     RUN_TEST(test_gaggia_v2_predictive_weight_rejects_invalid_low_flow_sample);
     RUN_TEST(test_gaggia_v2_predictive_weight_starts_on_true_resistance_window);
-    RUN_TEST(test_gaggia_v2_predictive_weight_waits_for_group_volume_after_boiler_fill);
+    RUN_TEST(test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boiler_fill);
     RUN_TEST(test_gaggia_v2_predictive_weight_rejects_old_resistance_window_edge);
     RUN_TEST(test_gaggia_v2_predictive_weight_waits_when_resistance_outside_window);
     RUN_TEST(test_gaggia_v2_predictive_weight_starts_on_water_volume_fallback);
