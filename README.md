@@ -87,6 +87,13 @@ Each new measurement replaces one quarter of its stored point; it is not a
 single-shot update or a whole-trace average. Manual brewing bypasses trace
 replay; hot-water mode retains its full-power temperature limit.
 
+When Brew Preheat is enabled, the firmware begins replaying the active
+profile's learned flow-power trace before the pump starts. `Preheat` is this
+advance time: it compensates for the delayed thermal response of the heater and
+boiler, then the flow trace begins again from its first point at actual brew
+start. It is not a general warmup timer. On a Gaggia V2, the practical balance
+is typically around 12-14 seconds.
+
 After each recording shot, save the profile from the HMI to persist the updated
 flow trace. Until the profile is saved, the learned data is only in RAM and can
 be lost on reload or reboot. With repeatable shots and converged flow data,
@@ -104,7 +111,8 @@ unexplained warning.
 The active HMI help page provides these starting points. They are suggested
 model and controller values, not universal calibration values; tune them to the
 actual machine. `b.Gain`, `b.TC`, and `b.Delay` are the Smith boiler-model
-parameters as entered in the HMI. Preheat is shown in HMI seconds.
+parameters as entered in the HMI. Preheat is the advance replay time, shown in
+HMI seconds.
 
 | Machine | b.Gain | b.TC | b.Delay | P | I | Heater power | Preheat |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
