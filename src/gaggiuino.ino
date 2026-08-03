@@ -197,7 +197,7 @@ void loop(void) {
   } 
   #endif
   #ifdef HAVE_PID
-  dutyUpdate();  
+  dutyUpdate();
  // modelAdjust();  
   #endif
 
@@ -229,7 +229,7 @@ static void sensorReadSwitches(void) {
   #ifdef PREDICTIVE_POWER
   static bool brewSwitch = false;
   #endif
-  
+
   currentState.brewSwitchState = brewState();
   currentState.steamSwitchState = steamState();
   currentState.hotWaterSwitchState = waterPinState() || (currentState.brewSwitchState && currentState.steamSwitchState); // use either an actual switch, or the GC/GCP switch combo
@@ -573,14 +573,17 @@ static void lcdRefresh(void) {
 //###################################____SAVE_BUTTON____#######################################
 //#############################################################################################
 void tryEepromWrite(const eepromValues_t &eepromValues) {
-#ifdef HAVE_PID
+//just fo safety turn boiler off
+  #ifdef HAVE_PID
   onTime = 0;
   offTime = runningCfg.hpwr;
-#else
+  #else
   setBoilerOff();
-#endif
+  #endif
   // Start the potentially blocking EEPROM emulation write from a full watchdog interval.
   watchdogReload();
+  //while (systemState.heaterState);
+  //watchdogReload();
   bool success = eepromWrite(eepromValues);
   watchdogReload(); // reload the watchdog timer on expensive operations
   if (success) {
@@ -593,6 +596,7 @@ void tryEepromWrite(const eepromValues_t &eepromValues) {
 void lcdSwitchActiveToStoredProfile(const eepromValues_t & storedSettings) {
   runningCfg.activeProfile = lcdGetSelectedProfile();
   ACTIVE_PROFILE(runningCfg) = storedSettings.profiles[runningCfg.activeProfile];
+//TODO switch PowerProfile
   updateProfilerPhases();
   lcdUploadProfile(runningCfg);
 }
@@ -937,8 +941,8 @@ static void profiling(void) {
       setPumpFlow(newFlowValue, pressureRestriction, currentState);
     }
   } else {
-    #ifdef HAVE_GAGGIA_V2 
-    // preventS PUMP deactivation during pressure maintaining phase 
+    #ifdef HAVE_GAGGIA_V2
+    // preventS PUMP deactivation during pressure maintaining phase
     if (!systemState.auxPumpAction) setPumpOff();
     #else
     setPumpOff();
@@ -1340,6 +1344,7 @@ static void doLed(void) {
       case NextionPage::BrewManual:
 		//led.setDisco(led.CLASSIC);
         led.setDisco(led.CLASSIC,systemState.heaterState);
+        //led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB,runningCfg.ledW);
         break;
       case NextionPage::Flush:
         led.setDisco(led.STROBE,systemState.heaterState);
@@ -1348,7 +1353,7 @@ static void doLed(void) {
         led.setDisco(led.DESCALE,systemState.heaterState);
         break;
       default:
-       // led.setColor(0, 0, 0);
+       // led.setColor(0, 0, 0, 0);
        led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB, runningCfg.ledW);
         break;
     }
