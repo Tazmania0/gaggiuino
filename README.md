@@ -16,3 +16,86 @@
 *For project related help join us on [discord](https://discord.gg/eJTDJA3xfh).*
 
 </div>
+
+## Smith Branch: Gaggia Classic V2
+
+This repository is a hardware-specific Gaggiuino branch. It keeps the original
+project as its base, but adds support for the Gaggia Classic V2 group head: a
+mechanical spring/mushroom valve with no dedicated three-way solenoid. It is
+not intended to be a drop-in replacement for every Gaggiuino hardware layout.
+
+The V2 path is selected with `HAVE_GAGGIA_V2`. Its shared configuration is
+tracked in [`extra_defines.ini`](extra_defines.ini), so the same build setup can
+be used on another development machine.
+
+### V2 Compatibility Model
+
+- `G2VALVE_PRESSURE` is the measured mechanical opening pressure of the group
+  valve. The branch default is `4.5f` bar. Measure the actual machine and set
+  this value before relying on flow-based automation.
+- Fill-basket and profile logic respect the mechanical valve threshold. The
+  firmware also maintains a V2-specific idle boiler pressure so the spring
+  valve starts from a repeatable condition.
+- Pump volume is modeled in ml per pump click. Line frequency
+  changes the number of clicks per second, not the calibrated volume per click.
+  The pressure curve is fitted to the [CEME E5-60 pump data](https://www.cemegroup.com/solenoid-pump/e5-60);
+  `pumpFlowAtZero` remains the machine calibration point.
+- V2 defaults account for the 900 W heater, including separate boiler-model,
+  PID, steam, and predictive-power settings.
+
+### Predictive Weight on a Mushroom Valve
+
+There are two distinct hydraulic phases: filling the boiler/group path, then
+extracting after the mushroom valve opens. The V2 predictor keeps them
+separate.
+
+- Condition `1` is a stable hydraulic-resistance observation. It starts
+  virtual shot counting at the observed fill-to-extraction transition; it does
+  not apply `dose + 5 ml` a second time.
+- Condition `3` is the robust fallback when no reliable resistance transition
+  is observed. It starts once post-mushroom water exceeds `shot dose + 5 ml`.
+- Water used to fill and pressurize the boiler before the mushroom valve opens
+  is removed from V2 predictive-weight accounting.
+- Pressure-dependent valve drop is retained for resistance validation, while
+  the deterministic volume fallback is gated by the measured mechanical valve
+  pressure. This keeps advanced profile transitions from delaying condition
+  `3` merely because a high-flow phase changes the valve-drop estimate.
+
+`EXTRA_PUCK_DATA` adds compact Brew Graph diagnostics for live machine tuning:
+`Hxx%` is final heater duty, `Rxxxx` is resistance before flow starts, `Vxx` is
+the detected post-mushroom start volume, and `N:Wxxx` shows the exit condition
+and live post-mushroom water total. These are diagnostics, not a substitute for
+a scale or a calibration measurement.
+
+### Other Branch Extensions
+
+- Smith-predictor PID control with a configurable boiler model and PID timer
+  synchronized to 50 Hz or 60 Hz mains operation.
+- Predictive heater power that records per-profile flow traces, persists them,
+  and replays the active profile during brewing. Manual brewing bypasses trace
+  replay; hot-water mode retains its full-power temperature limit.
+- Compact Nextion flag transfer (`USE_NEXTION_FLAGS`) for constrained HMI RAM
+  and serial bandwidth, plus additional puck and heater diagnostics.
+- Flash-backed EEPROM emulation, legacy settings migration, and default-value
+  recovery when saved settings are invalid.
+
+### Building the V2 Configuration
+
+The tracked configuration enables the V2, PID, predictive-power, extra-options,
+and puck-data paths. The active environments are:
+
+```text
+lego-v2-stlink
+lego-v2-stlink-pid-preheat
+```
+
+Build the normal V2 target with:
+
+```sh
+pio run -e lego-v2-stlink
+```
+
+Review `extra_defines.ini`, particularly `G2VALVE_PRESSURE`, before flashing.
+This firmware controls mains-powered heating and pumping equipment; test every
+new build with appropriate electrical safety precautions and independent
+temperature, pressure, and volume checks.
