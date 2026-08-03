@@ -276,7 +276,6 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   #ifdef EXTRA_OPTIONS
   eepromCurrentValues.CoolingDown ? SET_BIT_VAL(flags,NextionFlags::CoolDown) : flags;
   #endif
-
   myNex.writeNum("flags",flags);
   #endif
 
