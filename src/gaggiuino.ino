@@ -1108,16 +1108,15 @@ static inline void sysHealthCheck(float pressureThreshold) {
     /* In the event of the temp failing to read while the SSR is HIGH
     we force set it to LOW while trying to get a temp reading - IMPORTANT safety feature */
     setPumpOff();
-#ifdef HAVE_PID
-    onTime = 0;
-    offTime = runningCfg.hpwr;
-#else
-    setBoilerOff();
-#endif
+
     setSteamBoilerRelayOff();
     #ifdef HAVE_PID
     heaterControl.SetMode((uint8_t)0); //set Pid to manual
     pidOutput=0.0f;
+    onTime=0;
+    offTime=runningCfg.hpwr;
+    #else
+     setBoilerOff();
     #endif
     if (millis() > thermoTimer) {
       LOG_ERROR("Cannot read temp from thermocouple (last read: %.1lf)!", static_cast<double>(currentState.temperature));
@@ -1125,7 +1124,7 @@ static inline void sysHealthCheck(float pressureThreshold) {
       currentState.temperature  = thermocoupleRead() - runningCfg.offsetTemp;  // Making sure we're getting a value
       thermoTimer = millis() + GET_KTYPE_READ_EVERY;
     }
-  }
+      }
 
   /*Shut down heaters if steam has been ON and unused fpr more than 10 minutes.*/
   while (currentState.isSteamForgottenON) {
@@ -1134,12 +1133,12 @@ static inline void sysHealthCheck(float pressureThreshold) {
     sensorReadSwitches();
     lcdShowPopup("TURN STEAM OFF NOW!");
     setPumpOff();
-#ifdef HAVE_PID
-    onTime = 0;
-    offTime = runningCfg.hpwr;
-#else
+    #ifdef HAVE_PID
+    onTime=0;
+    offTime=runningCfg.hpwr;
+    #else
     setBoilerOff();
-#endif
+    #endif
     setSteamBoilerRelayOff();
     currentState.isSteamForgottenON = currentState.steamSwitchState;
   }
@@ -1172,12 +1171,12 @@ static inline void sysHealthCheck(float pressureThreshold) {
           sensorsRead();
           lcdShowPopup("Releasing pressure!");
           setPumpOff();
-#ifdef HAVE_PID
-          onTime = 0;
-          offTime = runningCfg.hpwr;
-#else
+          #ifdef HAVE_PID
+          onTime=0;
+          offTime=runningCfg.hpwr;
+          #else
           setBoilerOff();
-#endif
+          #endif
           setSteamValveRelayOff();
           setSteamBoilerRelayOff();
           openValve();
