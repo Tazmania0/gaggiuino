@@ -69,15 +69,42 @@ a scale or a calibration measurement.
 
 ### Other Branch Extensions
 
-- Smith-predictor PID control with a configurable boiler model and PID timer
-  synchronized to 50 Hz or 60 Hz mains operation.
-- Predictive heater power that records per-profile flow traces, persists them,
-  and replays the active profile during brewing. Manual brewing bypasses trace
-  replay; hot-water mode retains its full-power temperature limit.
+- Smith-predictor PID control and predictive heater replay are not V2-only.
+  They can also be enabled for Gaggia Classic V1/V3 and Rancilio Silvia builds.
+- PID timing is synchronized to 50 Hz or 60 Hz mains operation.
 - Compact Nextion flag transfer (`USE_NEXTION_FLAGS`) for constrained HMI RAM
   and serial bandwidth, plus additional puck and heater diagnostics.
 - Flash-backed EEPROM emulation, legacy settings migration, and default-value
   recovery when saved settings are invalid.
+
+### Smith Predictor and Predictive Heater Replay
+
+`HAVE_PID` enables the Smith-predictor PI controller. `PREDICTIVE_POWER` adds
+a learned, per-profile flow trace to the heater command. It records flow during
+shots, averages repeated shots, stores the trace with the profile, and replays
+it during the next matching profiled brew. Manual brewing bypasses trace replay;
+hot-water mode retains its full-power temperature limit.
+
+After each recording shot, save the profile from the HMI to persist the updated
+flow trace. Until the profile is saved, the learned data is only in RAM and can
+be lost on reload or reboot. With repeatable shots and converged flow data,
+predictive heating can provide approximately 1-2 C brew-temperature stability;
+it remains dependent on the boiler, sensor placement, heater, pump, and shot.
+
+The active HMI help page provides these starting points. They are suggested
+model and controller values, not universal calibration values; tune them to the
+actual machine. `b.Gain`, `b.TC`, and `b.Delay` are the Smith boiler-model
+parameters as entered in the HMI. Preheat is shown in HMI seconds.
+
+| Machine | b.Gain | b.TC | b.Delay | P | I | Heater power | Preheat |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gaggia Classic V1/V3 | 42 | 2000 | 10 | 0.7 | 29 | 1200 W | 8 s |
+| Gaggia Classic V2 | 31.5 | 3500 | 20 | 1.2 | 27 | 900 W | 14 s |
+| Rancilio Silvia | 38 | 4800 | 28 | 1.1 | 19 | 1100 W | 18 s |
+
+`HPWR` is the slow heater-PWM period and is adjustable from 600 to 5000 ms.
+Firmware defaults can differ from these HMI help values, so treat the table as
+a transparent starting reference rather than an automatic configuration.
 
 ### Building the V2 Configuration
 
