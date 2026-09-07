@@ -4,8 +4,9 @@
 
 #ifdef HAVE_GAGGIA_V2
 // Empirical Gaggia V2 resistance window used by the predictive flow-start gate.
+// Require at least 0.012 magnitude before status 1 can begin.
 constexpr float GAGGIA_V2_TRUE_PUCK_RESISTANCE_MIN = -0.030f;
-constexpr float GAGGIA_V2_TRUE_PUCK_RESISTANCE_MAX = -0.010f;
+constexpr float GAGGIA_V2_TRUE_PUCK_RESISTANCE_MAX = -0.012f;
 #endif
 
 #ifdef EXTRA_PUCK_DATA

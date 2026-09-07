@@ -6,7 +6,7 @@
 constexpr float gaggiaV2CrossSectionalArea = 0.0026f;
 constexpr float gaggiaV2DynamicViscosity = 0.0002964f;
 constexpr float gaggiaV2TruePuckResistanceMin = -0.030f;
-constexpr float gaggiaV2TruePuckResistanceMax = -0.010f;
+constexpr float gaggiaV2TruePuckResistanceMax = -0.012f;
 constexpr uint8_t gaggiaV2ResistanceStableSamples = 6u;
 constexpr float gaggiaV2MechanicalValvePressure = 4.5f;
 
@@ -93,7 +93,7 @@ public:
         const bool mechanicalValveOpen = sample.smoothedPressure > (gaggiaV2MechanicalValvePressure + 0.1f);
         puckPressure = fmaxf(sample.smoothedPressure - valvePressure, 0.0f);
         waterPumpedInShot = fmaxf(sample.waterPumped - waterPumpedOffset, 0.0f);
-        const float volumeFlowStart = shotDose + 5.0f;
+        const float volumeFlowStart = shotDose + 7.0f;
         const float resistanceStartVolume = fmaxf(shotDose * 0.5f, 5.0f);
 
         const bool validHydraulicSample = valveOpen
@@ -377,14 +377,16 @@ void test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boil
     TEST_ASSERT_EQUAL_FLOAT_ACCURACY(9.1f, pw.flowStartWaterPumped, 0.001f);
 }
 
-void test_gaggia_v2_predictive_weight_rejects_old_resistance_window_edge(void) {
+void test_gaggia_v2_predictive_weight_rejects_tightened_resistance_window_edge(void) {
     GaggiaV2PredictiveHarness pw;
 
-    pw.update(GaggiaV2PredictiveSample{8.6f, 2.0f, 0.0f, 22.0f}, 18.0f);
+    for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
+        pw.update(GaggiaV2PredictiveSample{7.8f, 2.0f, 0.0f, 6.1f}, 7.0f);
+    }
 
     TEST_ASSERT_FALSE(pw.isOutputFlow());
-    TEST_ASSERT_TRUE(pw.truePuckResistance > -0.010f);
-    TEST_ASSERT_TRUE(pw.truePuckResistance <= -0.005f);
+    TEST_ASSERT_TRUE(pw.truePuckResistance > gaggiaV2TruePuckResistanceMax);
+    TEST_ASSERT_TRUE(pw.truePuckResistance <= -0.010f);
 }
 
 void test_gaggia_v2_predictive_weight_waits_when_resistance_outside_window(void) {
@@ -400,7 +402,7 @@ void test_gaggia_v2_predictive_weight_waits_when_resistance_outside_window(void)
 void test_gaggia_v2_predictive_weight_starts_on_water_volume_fallback(void) {
     GaggiaV2PredictiveHarness pw;
 
-    pw.update(GaggiaV2PredictiveSample{8.0f, 1.0f, 8.0f, 24.0f}, 18.0f);
+    pw.update(GaggiaV2PredictiveSample{8.0f, 1.0f, 8.0f, 26.0f}, 18.0f);
 
     TEST_ASSERT_TRUE(pw.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2WaterInShot, pw.flowstartCondition);
@@ -414,17 +416,17 @@ void test_gaggia_v2_advanced_transition_reports_post_mushroom_volume(void) {
     pw.update(GaggiaV2PredictiveSample{4.7f, 2.0f, 0.0f, 8.0f}, 11.0f, true);
     // At 4 ml/s the dynamic valve curve predicts 6.392 bar, above the measured 6 bar.
     // Condition 3 must still use the configured mechanical opening threshold.
-    pw.update(GaggiaV2PredictiveSample{6.0f, 4.0f, 8.0f, 24.1f}, 11.0f, true);
+    pw.update(GaggiaV2PredictiveSample{6.0f, 4.0f, 8.0f, 26.1f}, 11.0f, true);
 
     TEST_ASSERT_TRUE(pw.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2WaterInShot, pw.flowstartCondition);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(16.1f, pw.flowStartWaterPumped, 0.001f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(16.1f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(18.1f, pw.flowStartWaterPumped, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(18.1f, pw.waterPumpedInShot, 0.001f);
     TEST_ASSERT_TRUE(pw.valvePressure > 6.0f);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, pw.truePuckResistance);
 
     pw.advancePredictedFlow(36.0f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(52.1f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(54.1f, pw.waterPumpedInShot, 0.001f);
 }
 
 void test_gaggia_v2_volume_fallback_stays_off_below_mechanical_valve(void) {
@@ -490,7 +492,7 @@ void runAllPredictiveWeightTests(void) {
     RUN_TEST(test_gaggia_v2_predictive_weight_rejects_invalid_low_flow_sample);
     RUN_TEST(test_gaggia_v2_predictive_weight_starts_on_true_resistance_window);
     RUN_TEST(test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boiler_fill);
-    RUN_TEST(test_gaggia_v2_predictive_weight_rejects_old_resistance_window_edge);
+    RUN_TEST(test_gaggia_v2_predictive_weight_rejects_tightened_resistance_window_edge);
     RUN_TEST(test_gaggia_v2_predictive_weight_waits_when_resistance_outside_window);
     RUN_TEST(test_gaggia_v2_predictive_weight_starts_on_water_volume_fallback);
     RUN_TEST(test_gaggia_v2_advanced_transition_reports_post_mushroom_volume);

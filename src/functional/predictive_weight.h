@@ -141,7 +141,8 @@ public:
     const bool valveOpen = state.smoothedPressure > (valveDrop + 0.1f);
     const bool mechanicalValveOpen = state.smoothedPressure > (G2VALVE_PRESSURE + 0.1f);
     const float waterAfterMushroom = max(state.waterPumped - waterPumpedOffset, 0.0f);
-    const float volumeFlowStart = ACTIVE_PROFILE(cfg).shotDose + 5.0f;
+    // Include the estimated 2 ml fill between the mushroom valve and shower screen.
+    const float volumeFlowStart = ACTIVE_PROFILE(cfg).shotDose + 7.0f;
     // Resistance remains secondary to the deterministic volume start. Half the dose must
     // pass the valve before it can qualify, then six stable samples reject valve-opening noise.
     const float resistanceStartVolume = max(ACTIVE_PROFILE(cfg).shotDose * 0.5f, 5.0f);
@@ -191,7 +192,7 @@ public:
     // Keep the robust volume fallback independent from preinfusion, soak and inserted
     // transition phases. Those phase handlers intentionally return early while waiting
     // for pressure targets; placing this check below them delayed status 3 even after the
-    // puck and group headspace had already received dose + 5 ml.
+    // puck and group headspace had already received dose + 7 ml.
     if (mechanicalValveOpen && waterAfterMushroom > volumeFlowStart)
     {
        #ifdef EXTRA_PUCK_DATA
