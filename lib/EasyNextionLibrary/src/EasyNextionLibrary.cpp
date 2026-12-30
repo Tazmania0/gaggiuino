@@ -1,0 +1,125 @@
+/*
+ * Derived from Easy Nextion Library by Athanasios Seitanis (MIT).
+ * See LICENSE in this library directory.
+ */
+#include "EasyNextionLibrary.h"
+
+namespace {
+constexpr char terminator[] = "\xFF\xFF\xFF";
+constexpr uint32_t replyTimeoutMs = 400;
+constexpr uint32_t partialFrameTimeoutMs = 25;
+constexpr unsigned listenBudget = 32;
+constexpr unsigned requestDrainBudget = 256;
+}
+
+EasyNex::EasyNex(HardwareSerial &serial) : _serial(&serial) {}
+
+void EasyNex::begin(unsigned long baud) {
+  _serial->begin(baud);
+  delay(100);
+  parser.reset();
+  pendingHead = pendingCount = 0;
+  currentPageId = lastCurrentPageId = 0;
+  for (unsigned i = 0; i < requestDrainBudget && _serial->available(); ++i) _serial->read();
+}
+
+void EasyNex::writeNum(String component, uint32_t value) {
+  _serial->print(component + "=" + value + terminator);
+}
+
+void EasyNex::writeStr(String command, String text) {
+  if (text == "cmd") {
+    _serial->print(command + terminator);
+  } else {
+    _serial->print(command + "=\"" + text + "\"" + terminator);
+  }
+}
+
+int EasyNex::readByte() {
+  // Startup and transparent transfers use raw reads outside the frame parser.
+  parser.reset();
+  return _serial->read();
+}
+
+EasyNex::Frame EasyNex::receive(unsigned &remaining) {
+  while (remaining != 0 && _serial->available()) {
+    const int byte = _serial->read();
+    if (byte < 0) break;
+    --remaining;
+    lastByteAt = millis();
+    const Frame frame = parser.consume(static_cast<uint8_t>(byte));
+    if (frame != Frame::None) return frame;
+  }
+  // Keep fragments across calls while more bytes are arriving, but don't
+  // carry an abandoned frame into a subsequent request indefinitely.
+  if (!_serial->available() && millis() - lastByteAt >= partialFrameTimeoutMs) parser.reset();
+  return Frame::None;
+}
+
+void EasyNex::dispatch(Frame frame, bool deferTouch) {
+  if (frame == Frame::Page) {
+    lastCurrentPageId = currentPageId;
+    currentPageId = parser.number();
+  } else if (frame == Frame::Trigger) {
+    const uint8_t id = parser.number();
+    if (!deferTouch) {
+      callTriggerFunction(id);
+    } else if (pendingCount < touchCapacity) {
+      // Some callbacks issue their own get. Hold them until no read is active.
+      pending[(pendingHead + pendingCount) % touchCapacity] = {id, currentPageId};
+      ++pendingCount;
+    }
+  }
+}
+
+void EasyNex::NextionListen() {
+  if (pendingCount != 0) {
+    const DeferredTouch event = pending[pendingHead];
+    pendingHead = (pendingHead + 1) % touchCapacity;
+    --pendingCount;
+    if (event.page == currentPageId) callTriggerFunction(event.id);
+    return;
+  }
+  // Poll without waiting for a header or remaining bytes. Leave subsequent
+  // page or touch messages for the next poll so their order is preserved.
+  unsigned remaining = listenBudget;
+  while (remaining != 0) {
+    const Frame frame = receive(remaining);
+    if (frame == Frame::None) return;
+    if (frame == Frame::Page || frame == Frame::Trigger) {
+      dispatch(frame, false);
+      return;
+    }
+  }
+}
+
+bool EasyNex::request(const String &component, Frame expected) {
+  unsigned remaining = requestDrainBudget;
+  while (remaining != 0) {
+    const Frame frame = receive(remaining);
+    if (frame == Frame::None) break;
+    // Discard replies already queued before this get, but preserve page and
+    // touch events through the same parser used by NextionListen().
+    dispatch(frame, true);
+  }
+  if (parser.partial() || _serial->available()) return false;
+
+  writeStr("get " + component);
+  const uint32_t start = millis();
+  while (millis() - start < replyTimeoutMs) {
+    remaining = listenBudget;
+    const Frame frame = receive(remaining);
+    if (frame == expected) return true;
+    if (frame == Frame::Error) return false;
+    dispatch(frame, true);
+  }
+  return false;
+}
+
+uint32_t EasyNex::readNumber(String component) {
+  return request(component, Frame::Number) ? parser.number() : UINT32_MAX;
+}
+
+String EasyNex::readStr(String component) {
+  return request(component, Frame::Text) ? String(parser.text()) : String("ERROR");
+}

@@ -26,8 +26,8 @@ uint8_t touchCount = 0;
 bool touchQueueOverflow = false;
 
 void queueTouch(TouchHandler handler) {
-  // EasyNextion dispatches triggers while draining RX inside readNumber()
-  // and readStr(). Queue the action so it cannot start a nested request.
+  // Keep the controller action outside the library callback. EasyNextion
+  // also defers any touch it receives while waiting for a get reply.
   if (touchCount == touchQueueSize) {
     touchQueueOverflow = true;
     return;

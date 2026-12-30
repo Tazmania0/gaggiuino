@@ -1,0 +1,97 @@
+#include "EasyNextionLibrary.h"
+#include <cassert>
+#include <vector>
+
+static uint32_t clockMs;
+static std::vector<uint8_t> touches;
+uint32_t millis() { return clockMs++; }
+void delay(unsigned long ms) { clockMs += ms; }
+
+// Stub the app's callbacks while testing the actual production receive path.
+void EasyNex::callTriggerFunction(uint8_t triggerId) { touches.push_back(triggerId); }
+
+int main() {
+  using Frame = NextionFrameParser::Frame;
+  HardwareSerial serial;
+  EasyNex display(serial);
+  display.begin();
+
+  serial.rx = {'#', 2, 'P'};
+  display.NextionListen();
+  assert(display.currentPageId == 0);
+  serial.rx = {7};
+  display.NextionListen();
+  assert(display.currentPageId == 7);
+
+  serial.rx = {'#', 1, 'T', 9, '#', 2, 'T', 1};
+  display.NextionListen();
+  assert((touches == std::vector<uint8_t>{1}));
+  serial.rx = {'#', 3, 'P', 4, 0x33, '#', 2, 'P', 8};
+  display.NextionListen();
+  assert(display.currentPageId == 8);
+
+  serial.rx = {'#', 2, 'T'};
+  display.NextionListen();
+  clockMs += 30;
+  display.NextionListen();
+  serial.rx = {9};
+  display.NextionListen();
+  assert(touches.size() == 1);
+  clockMs += 30;
+  display.NextionListen();
+
+  // A stale complete reply is drained before the new request. An
+  // interleaved touch waits until the numeric request has returned.
+  serial.rx = {0x71, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {'#', 2, 'T', 3, 0x71, '#', 0xFF, 0xFF, 0x80, 0xFF, 0xFF, 0xFF};
+  };
+  assert(display.readNumber("value") == 0x80FFFF23u);
+  assert(serial.sent == "get value\xFF\xFF\xFF");
+  assert(touches.size() == 1);
+  display.NextionListen();
+  assert((touches == std::vector<uint8_t>{1, 3}));
+
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x71, 0, 0, 0, 0, 0xFF, 0xFF}; // Missing terminator byte.
+  };
+  assert(display.readNumber("value") == UINT32_MAX);
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x71, 1, 0, 0, 0, 0xFF, 0, 0xFF}; // Non-consecutive terminator.
+  };
+  assert(display.readNumber("value") == UINT32_MAX);
+
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x70, 'A', 0xFF, 'B', 0xFF, 0xFF, 0xFF};
+  };
+  assert(display.readStr("label.txt") == "A\xFF" "B");
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x70};
+    for (size_t i = 0; i < NextionFrameParser::maxTextLength; ++i) port.rx.push_back('A');
+    for (int i = 0; i < 3; ++i) port.rx.push_back(0xFF);
+  };
+  assert(display.readStr("label.txt").size() == NextionFrameParser::maxTextLength);
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x70};
+    for (size_t i = 0; i <= NextionFrameParser::maxTextLength; ++i) port.rx.push_back('A');
+    for (uint8_t byte : {'#', '\x02', 'T', '\x09'}) port.rx.push_back(byte);
+    for (int i = 0; i < 3; ++i) port.rx.push_back(0xFF);
+  };
+  assert(display.readStr("label.txt") == "ERROR");
+  assert(touches.size() == 2);
+
+  serial.rx.assign(256, 0xAA);
+  serial.rx.insert(serial.rx.end(), {'#', 2, 'T', 4});
+  display.NextionListen();
+  assert(serial.rx.size() == 228 && touches.size() == 2);
+  for (int i = 0; i < 8; ++i) display.NextionListen();
+  assert((touches == std::vector<uint8_t>{1, 3, 4}));
+
+  NextionFrameParser parser;
+  Frame frame = Frame::None;
+  const uint8_t coordinateEvent[] = {0x67, '#', 2, 'T', 9, 0, 0xFF, 0xFF, 0xFF};
+  for (uint8_t byte : coordinateEvent) {
+    frame = parser.consume(byte);
+  }
+  assert(frame == Frame::Other);
+}
