@@ -50,6 +50,7 @@ SmithPredictor heaterControl(&pidInput,&pidOutput,&pidSetpoint, 0,0,0,(QuickPID:
 // A sensor or fill fault requires a restart so an active switch cannot resume a shot.
 static bool controlFault = false;
 static bool pageRefreshPending = false;
+static bool defaultsRestartPending = false;
 
 static bool machineOperationInProgress() {
   #ifdef EXTRA_OPTIONS
@@ -530,7 +531,7 @@ static void pageValuesRefresh() {
       (lcdLastCurrentPageId == NextionPage::KeyboardNumeric || lcdLastCurrentPageId == NextionPage::Led)
           ? lcdCurrentPageId
           : lcdLastCurrentPageId;
-  refreshRunningPageSettings(settingsPage);
+  if (!defaultsRestartPending) refreshRunningPageSettings(settingsPage);
   if (lcdNeedsRestore()) return; // A ready frame may have arrived during the read.
 
   lcdUpdateHomeScreenScalesEnabled(homeScreenScalesEnabled);
@@ -743,16 +744,25 @@ static void lcdRefresh(void) {
 //#############################################################################################
 //###################################____SAVE_BUTTON____#######################################
 //#############################################################################################
+static bool settingsRestartRequired() {
+  if (!defaultsRestartPending) return false;
+  if (!configurationActionBusy()) lcdShowPopup("Restart to apply defaults");
+  return true;
+}
+
 static bool eepromActionAllowed() {
+  if (settingsRestartRequired()) return false;
   if (systemState.startupInitFinished && !configurationActionBusy()) return true;
   // A popup would navigate away from the active screen.
   LOG_INFO("Nextion EEPROM action rejected while machine is busy");
   return false;
 }
 
-void tryEepromWrite(const eepromValues_t &eepromValues) {
+static constexpr char settingsSavedMessage[] = "Update successful!";
+
+static bool tryEepromWrite(const eepromValues_t &eepromValues, const char *successMessage) {
   // A switch can change while a settings save is fetching values from Nextion.
-  if (!eepromActionAllowed()) return;
+  if (!eepromActionAllowed()) return false;
 //just fo safety turn boiler off
   #ifdef HAVE_PID
   setHeaterPwm(0, runningCfg.hpwr);
@@ -767,8 +777,8 @@ void tryEepromWrite(const eepromValues_t &eepromValues) {
   watchdogReload(); // reload the watchdog timer on expensive operations
   switch (result) {
     case EepromWriteResult::Saved:
-      lcdShowPopup("Update successful!");
-      break;
+      lcdShowPopup(successMessage);
+      return true;
     case EepromWriteResult::InvalidValues:
       lcdShowPopup("Data out of range!");
       break;
@@ -776,9 +786,11 @@ void tryEepromWrite(const eepromValues_t &eepromValues) {
       lcdShowPopup("EEPROM save failed!");
       break;
   }
+  return false;
 }
 
 bool lcdSwitchActiveToStoredProfile(const eepromValues_t & storedSettings) {
+  if (settingsRestartRequired()) return false;
   if (configurationActionBusy()) {
     LOG_INFO("Nextion profile change rejected while machine is busy");
     return false;
@@ -806,7 +818,7 @@ void lcdSaveSettingsTrigger(void) {
     return;
   }
   memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
-  tryEepromWrite(eepromCurrentValues);
+  tryEepromWrite(eepromCurrentValues, settingsSavedMessage);
 }
 
 void lcdSaveProfileTrigger(void) {
@@ -819,11 +831,16 @@ void lcdSaveProfileTrigger(void) {
     return;
   }
   memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
-  tryEepromWrite(eepromCurrentValues);
+  tryEepromWrite(eepromCurrentValues, settingsSavedMessage);
 }
 
 void lcdResetSettingsTrigger(void) {
-  tryEepromWrite(eepromGetDefaultValues());
+  // Pump calibration, scales, and the boiler estimator load at startup.
+  // Keep the live settings together and prevent stale HMI edits from
+  // overwriting the verified defaults before that startup.
+  if (tryEepromWrite(eepromGetDefaultValues(), "Defaults saved. Restart machine.")) {
+    defaultsRestartPending = true;
+  }
 }
 
 void lcdLoadDefaultProfileTrigger(void) {
@@ -852,6 +869,7 @@ void lcdBrewGraphScalesTareTrigger(void) {
 }
 
 void lcdRefreshElementsTrigger(void) {
+  if (settingsRestartRequired()) return;
   if (runningCfg.activeProfile >= MAX_PROFILES) return;
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
   // A quick profile switch updates the running selection. Use that slot's
@@ -889,7 +907,7 @@ void lcdSaveFlowDataTrigger(void)
    LOG_VERBOSE("Saving flow profile to EEPROM");
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
   memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
-  tryEepromWrite(eepromCurrentValues);
+  tryEepromWrite(eepromCurrentValues, settingsSavedMessage);
 
 }
 #endif
@@ -1545,7 +1563,7 @@ static void doLed(void) {
     switch(lcdCurrentPageId) {
       case NextionPage::Led:
         static uint32_t timer = millis();
-        if (millis() > timer) {
+        if (!defaultsRestartPending && millis() > timer) {
           timer = millis() + 100u;
           lcdFetchLed(runningCfg);
         }
