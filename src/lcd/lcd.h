@@ -55,7 +55,8 @@ int lcdGetSelectedProfile(void);
 bool lcdGetPreinfusionFlowState(void);
 bool lcdGetProfileFlowState(void);
 bool lcdGetTransitionFlowState(void);
-int lcdGetHomeScreenScalesEnabled(void);
+// Refresh from Home when available and keep the last valid value on read failure.
+void lcdUpdateHomeScreenScalesEnabled(bool &enabled);
 #ifdef ZERO_CROSS_LCD_DIAGNOSTIC
 void lcdShowZeroCrossRate();
 #endif

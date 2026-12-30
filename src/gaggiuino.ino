@@ -468,7 +468,7 @@ static void pageValuesRefresh() {
   // Finally read the page we left, as it could've been changed in place (e.g. boolean toggles)
   else lcdFetchPage(runningCfg, lcdLastCurrentPageId, runningCfg.activeProfile);
 
-  homeScreenScalesEnabled = lcdGetHomeScreenScalesEnabled();
+  lcdUpdateHomeScreenScalesEnabled(homeScreenScalesEnabled);
   // MODE_SELECT should always be LAST
   const int mode = lcdGetSelectedOperationalMode();
   // The display may report steam for navigation. Keep the last non-steam mode.
@@ -748,7 +748,7 @@ void lcdScalesTareTrigger(void) {
 
 void lcdHomeScreenScalesTrigger(void) {
   LOG_VERBOSE("Scales enabled or disabled");
-  homeScreenScalesEnabled = lcdGetHomeScreenScalesEnabled();
+  lcdUpdateHomeScreenScalesEnabled(homeScreenScalesEnabled);
 }
 
 void lcdBrewGraphScalesTareTrigger(void) {

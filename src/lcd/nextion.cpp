@@ -677,8 +677,13 @@ int lcdGetManualFlowVol(void) {
   return flow <= INT32_MAX ? static_cast<int>(flow) : 0;
 }
 
-int lcdGetHomeScreenScalesEnabled(void) {
-  return myNex.readNumber("scEn.val");
+void lcdUpdateHomeScreenScalesEnabled(bool &enabled) {
+  // scEn is Home-local. The library's page ID may be newer than the loop's
+  // cached page ID when this runs inside a touch callback.
+  if (myNex.currentPageId != static_cast<int>(NextionPage::Home)) return;
+  const uint32_t value = myNex.readNumber("scEn.val");
+  // Accept only the display's 0/1 values. EasyNextion reports timeouts as UINT32_MAX.
+  if (value <= 1) enabled = value == 1;
 }
 
 int lcdGetSelectedOperationalMode(void) {
