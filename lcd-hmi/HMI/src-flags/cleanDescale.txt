@@ -12,8 +12,8 @@ Page cleanDescale
     
     Events
         Preinitialize Event
-            printh 23 02 50 06
             thsp=0
+            flushState=0
             descaleState=1
             //Mode handling
             if(targetState==1)
@@ -71,6 +71,7 @@ Page cleanDescale
             {
                 modeSelect=0
             }
+            printh 23 02 50 06
         
         Page Exit Event
             prevPage=dp
