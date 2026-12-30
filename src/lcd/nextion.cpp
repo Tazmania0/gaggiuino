@@ -371,6 +371,17 @@ static uint32_t readSetting(const char *component) {
   return value == UINT32_MAX ? 0 : value;
 }
 
+static uint32_t readSettingInRange(const char *component, uint32_t minValue, uint32_t maxValue) {
+  const uint32_t value = readSetting(component);
+  // Validate the wire value before conversion. A negative Nextion integer or
+  // an oversized value could otherwise wrap into a valid controller setting.
+  if (value < minValue || value > maxValue) {
+    settingsReadFailed = true;
+    return 0;
+  }
+  return value;
+}
+
 void lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t index /* 0-offset */) {
   String buttonElemId = String("home.qPf") + (index + 1) + ".txt";
   snprintf(profile.name, sizeof(profile.name), "%s", myNex.readStr(buttonElemId).c_str());
@@ -470,7 +481,7 @@ void lcdFetchDoseSettings(eepromValues_t::profile_t &profile) {
 }
 
 void lcdFetchTemp(eepromValues_t::profile_t &profile) {
-  profile.setpoint       = readSetting("sT.setPoint.val");
+  profile.setpoint = readSettingInRange("sT.setPoint.val", 1, 165);
 }
 
 /**
@@ -527,35 +538,32 @@ void lcdFetchBrewSettings(eepromValues_t &settings) {
 }
 
 void lcdFetchBoiler(eepromValues_t& settings) {
-
   #ifdef DREAMSTEAM_GUI
-  settings.dreamSteamEnabled              = readSetting("dreamSteam");
+  settings.dreamSteamEnabled = readSettingInRange("dreamSteam", 0, 1);
   #endif
-  settings.steamSetPoint                  = readSetting("sT.steamSetPoint.val");
-  settings.offsetTemp                     = readSetting("sT.offSet.val");
-  settings.hpwr                           = readSetting("sT.hpwr.val");
-  #ifndef HAVE_PID 
-  settings.mainDivider = readSetting("sT.mDiv.val");
-  settings.brewDivider = readSetting("sT.bDiv.val");
+  settings.steamSetPoint = readSettingInRange("sT.steamSetPoint.val", 1, 165);
+  settings.offsetTemp = readSettingInRange("sT.offSet.val", 0, 30);
+  settings.hpwr = readSettingInRange("sT.hpwr.val", 300, 3000);
+  #ifndef HAVE_PID
+  // The legacy heater control divides by these settings.
+  settings.mainDivider = readSettingInRange("sT.mDiv.val", 1, UINT16_MAX);
+  settings.brewDivider = readSettingInRange("sT.bDiv.val", 1, UINT16_MAX);
   #else
-  settings.bGain = readSetting("sT.bG.val") / 10.0f;
-  settings.bTimeConstant = readSetting("sT.bTC.val");
-  settings.bDelay = readSetting("sT.bD.val");
+  settings.bGain = readSettingInRange("sT.bG.val", 0, 1000) / 10.0f;
+  settings.bTimeConstant = readSettingInRange("sT.bTC.val", 1, 10000);
+  settings.bDelay = readSettingInRange("sT.bD.val", 0, 100);
 
   // Boiler model changes still take effect at startup. Applying them live
   // would reset the estimator while the regulator is using it.
 
-  settings.PGain = readSetting("sT.gT.val") / 10.0f;
-  settings.IGain = readSetting("sT.iT.val") / 100.0f;
+  settings.PGain = readSettingInRange("sT.gT.val", 0, 2000) / 10.0f;
+  settings.IGain = readSettingInRange("sT.iT.val", 0, 9990) / 100.0f;
   #endif
   #ifdef PREDICTIVE_POWER
-  settings.HPower = readSetting("sT.HP.val");
-
-
-
-  if (settings.HPower != 0) settings.powerfactor = 34000U / settings.HPower;
-
-  settings.Preheat = readSetting("sT.prT.val") * 1000;
+  settings.HPower = readSettingInRange("sT.HP.val", 200, 3000);
+  // EEPROM accepts at most 40,000 ms. Check seconds before multiplying.
+  settings.Preheat = readSettingInRange("sT.prT.val", 0, 40) * 1000U;
+  if (!settingsReadFailed) settings.powerfactor = 34000U / settings.HPower;
   #endif
 }
 
@@ -625,11 +633,7 @@ bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfi
   readingSettings = false;
   if (settingsReadFailed) return false;
   if (page == NextionPage::SettingsBoiler) {
-    if (settings.hpwr == 0 || settings.steamSetPoint == 0 ||
-        settings.steamSetPoint > 165 || settings.profiles[targetProfile].setpoint == 0 ||
-        settings.profiles[targetProfile].setpoint > 165) return false;
 #ifdef PREDICTIVE_POWER
-    if (settings.HPower == 0 || settings.HPower > 3000) return false;
     powerprofile.flowCapacity(settings.HPower);
 #endif
 #ifdef HAVE_PID
