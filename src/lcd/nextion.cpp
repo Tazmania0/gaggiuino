@@ -474,6 +474,16 @@ static uint32_t readSettingInRange(const char *component, uint32_t minValue, uin
   return value;
 }
 
+static float readProfilePressure(const char *component) {
+  // The controller's pressure sensor conversion is calibrated for 0–12 bar.
+  return readSettingInRange(component, 0, 120) / 10.f;
+}
+
+static float readProfileFlow(const char *component) {
+  // Use the same 0–13 mL/s range as the manual-flow slider.
+  return readSettingInRange(component, 0, 130) / 10.f;
+}
+
 static bool lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t index /* 0-offset */) {
   String buttonElemId = String("home.qPf") + (index + 1) + ".txt";
   // Read into the candidate profile only after a complete text reply.
@@ -487,13 +497,13 @@ void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
 
   if(profile.preinfusionFlowState == 0) {
     profile.preinfusionSec = readSetting("pi.piTime.val");
-    profile.preinfusionPressureFlowTarget = readSetting("pi.piFlow.val") / 10.f;
-    profile.preinfusionBar = readSetting("pi.piBar.val") / 10.f;
+    profile.preinfusionPressureFlowTarget = readProfileFlow("pi.piFlow.val");
+    profile.preinfusionBar = readProfilePressure("pi.piBar.val");
   }
   else {
     profile.preinfusionFlowTime = readSetting("pi.piTime.val");
-    profile.preinfusionFlowVol = readSetting("pi.piFlow.val") / 10.f;
-    profile.preinfusionFlowPressureTarget = readSetting("pi.piBar.val") / 10.f;
+    profile.preinfusionFlowVol = readProfileFlow("pi.piFlow.val");
+    profile.preinfusionFlowPressureTarget = readProfilePressure("pi.piBar.val");
   }
   profile.preinfusionFilled = readSetting("pi.piPumped.val")*10.f;
   profile.preinfusionPressureAbove = readSetting("piRPressure");
@@ -509,10 +519,10 @@ void lcdFetchSoak(eepromValues_t::profile_t &profile) {
   else
     profile.soakTimeFlow = readSetting("sk.skTime.val");
 
-  profile.soakKeepPressure = readSetting("sk.skBar.val") / 10.f;
-  profile.soakKeepFlow = readSetting("sk.skFlow.val") / 10.f;
-  profile.soakBelowPressure = readSetting("sk.skBelow.val") / 10.f;
-  profile.soakAbovePressure = readSetting("sk.skAbv.val") / 10.f;
+  profile.soakKeepPressure = readProfilePressure("sk.skBar.val");
+  profile.soakKeepFlow = readProfileFlow("sk.skFlow.val");
+  profile.soakBelowPressure = readProfilePressure("sk.skBelow.val");
+  profile.soakAbovePressure = readProfilePressure("sk.skAbv.val");
   profile.soakAboveWeight = readSetting("sk.skWAbv.val") / 10.f;
   // PI -> PF
   profile.preinfusionRamp = readSetting("sk.skRamp.val");
@@ -525,17 +535,17 @@ void lcdFetchBrewProfile(eepromValues_t::profile_t &profile) {
   profile.mfProfileState = lcdGetProfileFlowState();
 
   if(profile.mfProfileState == 0) {
-    profile.mpProfilingStart = readSetting("pf.pStart.val") / 10.f;
-    profile.mpProfilingFinish = readSetting("pf.pEnd.val") / 10.f;
+    profile.mpProfilingStart = readProfilePressure("pf.pStart.val");
+    profile.mpProfilingFinish = readProfilePressure("pf.pEnd.val");
     profile.mpProfilingSlope = readSetting("pf.pSlope.val");
     profile.mpProfilingSlopeShape = readSetting("pfCrv");
-    profile.mpProfilingFlowRestriction = readSetting("pf.pLim.val") / 10.f;
+    profile.mpProfilingFlowRestriction = readProfileFlow("pf.pLim.val");
   } else {
-    profile.mfProfileStart = readSetting("pf.pStart.val") / 10.f;
-    profile.mfProfileEnd = readSetting("pf.pEnd.val") / 10.f;
+    profile.mfProfileStart = readProfileFlow("pf.pStart.val");
+    profile.mfProfileEnd = readProfileFlow("pf.pEnd.val");
     profile.mfProfileSlope = readSetting("pf.pSlope.val");
     profile.mfProfileSlopeShape = readSetting("pfCrv");
-    profile.mfProfilingPressureRestriction = readSetting("pf.pLim.val") / 10.f;
+    profile.mfProfilingPressureRestriction = readProfilePressure("pf.pLim.val");
   }
 }
 
@@ -544,22 +554,22 @@ void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
   profile.tpType = lcdGetTransitionFlowState();
 
   if(profile.tpType == 0) {
-    profile.tpProfilingStart = readSetting("tp.tStart.val") / 10.f;
-    profile.tpProfilingFinish = readSetting("tp.tEnd.val") / 10.f;
+    profile.tpProfilingStart = readProfilePressure("tp.tStart.val");
+    profile.tpProfilingFinish = readProfilePressure("tp.tEnd.val");
     profile.tpProfilingHold = readSetting("tp.tHold.val");
-    profile.tpProfilingHoldLimit = readSetting("tp.hLim.val") / 10.f;
+    profile.tpProfilingHoldLimit = readProfileFlow("tp.hLim.val");
     profile.tpProfilingSlope = readSetting("tp.tSlope.val");
     profile.tpProfilingSlopeShape = readSetting("paCrv");
-    profile.tpProfilingFlowRestriction = readSetting("tp.tLim.val") / 10.f;
+    profile.tpProfilingFlowRestriction = readProfileFlow("tp.tLim.val");
   } else {
-    profile.tfProfileStart = readSetting("tp.tStart.val") / 10.f;
-    profile.tfProfileEnd = readSetting("tp.tEnd.val") / 10.f;
+    profile.tfProfileStart = readProfileFlow("tp.tStart.val");
+    profile.tfProfileEnd = readProfileFlow("tp.tEnd.val");
     profile.tfProfileHold = readSetting("tp.tHold.val");
     // The hold phase has its own pressure limit, in tenths of a bar.
-    profile.tfProfileHoldLimit = readSetting("tp.hLim.val") / 10.f;
+    profile.tfProfileHoldLimit = readProfilePressure("tp.hLim.val");
     profile.tfProfileSlope = readSetting("tp.tSlope.val");
     profile.tfProfileSlopeShape = readSetting("paCrv");
-    profile.tfProfilingPressureRestriction = readSetting("tp.tLim.val") / 10.f;
+    profile.tfProfilingPressureRestriction = readProfilePressure("tp.tLim.val");
   }
 }
 
