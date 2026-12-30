@@ -152,6 +152,12 @@ This firmware controls mains-powered heating and pumping equipment; test every
 new build with appropriate electrical safety precautions and independent
 temperature, pressure, and volume checks.
 
+### Editing Nextion HMI events
+
+See the [Nextion editing workflow](lcd-hmi/HMI/README.md) for exporting pages,
+applying event edits with `Text2Nextion.py`, and compiling the result in Nextion
+Editor.
+
 ### Home screen zero-cross diagnostic
 
 Uncomment `-DZERO_CROSS_LCD_DIAGNOSTIC` in the `lego-v2-stlink` environment in
