@@ -50,6 +50,7 @@ SmithPredictor heaterControl(&pidInput,&pidOutput,&pidSetpoint, 0,0,0,(QuickPID:
 // A sensor or fill fault requires a restart so an active switch cannot resume a shot.
 static bool controlFault = false;
 static bool pageRefreshPending = false;
+static bool modeRefreshPending = false;
 static bool defaultsRestartPending = false;
 
 static bool machineOperationInProgress() {
@@ -64,6 +65,34 @@ static bool configurationActionBusy() {
   // Touch handlers also check the pins because some switch samples still
   // describe the previous control iteration.
   return machineOperationInProgress() || brewState() || steamState() || waterPinState();
+}
+
+static bool acceptDisplayMode(int mode) {
+  if (mode < 0 || mode > static_cast<int>(OPERATION_MODES::OPMODE_pressureBasedPreinfusionAndFlowProfile)) {
+    return false;
+  }
+  // Steam is controlled by the physical switch. Its display mode is valid
+  // for navigation and leaves the last non-steam selection in place.
+  if (mode != static_cast<int>(OPERATION_MODES::OPMODE_steam)) {
+    selectedOperationalMode = static_cast<OPERATION_MODES>(mode);
+  }
+  return true;
+}
+
+static void retryDisplayMode() {
+  if (!modeRefreshPending || !systemState.startupInitFinished || pageRefreshPending ||
+      lcdCurrentPageId != lcdLastCurrentPageId || lcdNeedsRestore() ||
+      configurationActionBusy() || lcdNumberReadBusy()) return;
+
+  constexpr uint32_t retryIntervalMs = 1000;
+  const uint32_t now = millis();
+  static uint32_t lastRetryAt = now - retryIntervalMs;
+  if (now - lastRetryAt < retryIntervalMs) return;
+  lastRetryAt = now;
+
+  // Retry only the mode, so settings from the previous page are applied once.
+  const int mode = lcdGetSelectedOperationalMode(true);
+  if (!configurationActionBusy()) modeRefreshPending = !acceptDisplayMode(mode);
 }
 
 #ifdef HAVE_PID
@@ -229,6 +258,7 @@ void loop(void) {
   if (systemState.startupInitFinished && lcdNeedsRestore() && !configurationActionBusy()) {
     lcdRestoreAfterReset(runningCfg);
   }
+  retryDisplayMode();
   brewDetect();
 
   #ifdef EXTRA_OPTIONS
@@ -536,12 +566,7 @@ static void pageValuesRefresh() {
 
   lcdUpdateHomeScreenScalesEnabled(homeScreenScalesEnabled);
   // MODE_SELECT should always be LAST
-  const int mode = lcdGetSelectedOperationalMode();
-  // The display may report steam for navigation. Keep the last non-steam mode.
-  if (mode >= 0 && mode <= static_cast<int>(OPERATION_MODES::OPMODE_pressureBasedPreinfusionAndFlowProfile) &&
-      mode != static_cast<int>(OPERATION_MODES::OPMODE_steam)) {
-    selectedOperationalMode = static_cast<OPERATION_MODES>(mode);
-  }
+  modeRefreshPending = !acceptDisplayMode(lcdGetSelectedOperationalMode());
 
   updateProfilerPhases();
 

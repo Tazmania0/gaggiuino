@@ -885,10 +885,18 @@ void lcdUpdateHomeScreenScalesEnabled(bool &enabled) {
   if (value <= 1) enabled = value == 1;
 }
 
-int lcdGetSelectedOperationalMode(void) {
-  if (lcdNeedsRestore()) return -1;
-  const uint32_t mode = myNex.readNumber("modeSelect");
-  return mode <= INT32_MAX ? static_cast<int>(mode) : -1;
+int lcdGetSelectedOperationalMode(bool retry) {
+  if (lcdNeedsRestore() || myNex.currentPageId != static_cast<int>(lcdCurrentPageId)) return -1;
+  const uint32_t pageGeneration = myNex.pageGeneration();
+  uint32_t mode;
+  // Idle retries use a short deadline so a missing display cannot repeatedly
+  // stall the control loop for the full settings-read timeout.
+  constexpr uint32_t retryTimeoutMs = 20;
+  const bool received = retry ? myNex.readNumber("modeSelect", mode, retryTimeoutMs)
+                              : myNex.readNumber("modeSelect", mode);
+  if (!received || lcdNeedsRestore() || myNex.pageGeneration() != pageGeneration ||
+      mode > INT32_MAX) return -1;
+  return static_cast<int>(mode);
 }
 
 int lcdGetDescaleCycle(void) {

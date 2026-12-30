@@ -119,7 +119,7 @@ void EasyNex::NextionListen() {
   }
 }
 
-bool EasyNex::request(const String &component, Frame expected) {
+bool EasyNex::request(const String &component, Frame expected, uint32_t timeoutMs) {
   // Nextion get replies carry no request ID. Never overlap two requests.
   if (numberChannelBusy()) return false;
   unsigned remaining = requestDrainBudget;
@@ -135,7 +135,7 @@ bool EasyNex::request(const String &component, Frame expected) {
 
   writeStr("get " + component);
   const uint32_t start = millis();
-  while (millis() - start < replyTimeoutMs) {
+  while (millis() - start < timeoutMs) {
     remaining = listenBudget;
     const Frame frame = receive(remaining);
     if (frame == expected) return true;
@@ -144,8 +144,8 @@ bool EasyNex::request(const String &component, Frame expected) {
     // A reply from the new session cannot complete the interrupted request.
     if (frame == Frame::Ready) return false;
   }
-  // A blocking get has already waited its full timeout. Leave one more
-  // reply window for its untagged response, without blocking the caller.
+  // Allow the normal reply window to drain a delayed response even if this
+  // caller used a shorter timeout. The caller does not wait for the drain.
   drainLateReply(expected, millis());
   return false;
 }
@@ -203,17 +203,21 @@ uint32_t EasyNex::readNumber(String component) {
 }
 
 bool EasyNex::readNumber(const String &component, uint32_t &value) {
-  if (!request(component, Frame::Number)) return false;
+  return readNumber(component, value, replyTimeoutMs);
+}
+
+bool EasyNex::readNumber(const String &component, uint32_t &value, uint32_t timeoutMs) {
+  if (!request(component, Frame::Number, timeoutMs)) return false;
   value = parser.number();
   return true;
 }
 
 String EasyNex::readStr(String component) {
-  return request(component, Frame::Text) ? String(parser.text()) : String("ERROR");
+  return request(component, Frame::Text, replyTimeoutMs) ? String(parser.text()) : String("ERROR");
 }
 
 bool EasyNex::readStr(const String &component, char *destination, size_t capacity) {
-  if (!destination || capacity == 0 || !request(component, Frame::Text)) return false;
+  if (!destination || capacity == 0 || !request(component, Frame::Text, replyTimeoutMs)) return false;
   const size_t length = strlen(parser.text());
   if (length >= capacity) return false;
   memcpy(destination, parser.text(), length + 1);

@@ -17,6 +17,7 @@ public:
   uint32_t readNumber(String component);
   // Distinguish transport errors from a valid reply with all bits set.
   bool readNumber(const String &component, uint32_t &value);
+  bool readNumber(const String &component, uint32_t &value, uint32_t timeoutMs);
   bool startNumberRead(const char *component, uint32_t timeoutMs);
   bool takeNumberResult(uint32_t &value);
   void cancelNumberRead();
@@ -41,7 +42,7 @@ private:
   static constexpr uint8_t touchCapacity = 8;
 
   Frame receive(unsigned &remaining);
-  bool request(const String &component, Frame expected);
+  bool request(const String &component, Frame expected, uint32_t timeoutMs);
   void expireNumberRead();
   void drainLateReply(Frame expected, uint32_t startedAt);
   void dispatch(Frame frame, bool deferTouch);
