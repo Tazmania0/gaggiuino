@@ -19,11 +19,12 @@ enum class DescalingState {
   PHASE1,
   PHASE2,
   PHASE3,
+  PULSE,
   FINISHED
 };
 
 void deScale(const eepromValues_t &runningCfg, const SensorState &currentState);
-void solenoidBeat(void);
+void cancelDescalePulse();
 void backFlush(const SensorState &currentState);
 void flushActivated(void);
 void flushDeactivated(void);

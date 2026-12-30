@@ -1,7 +1,6 @@
 /* 09:32 15/03/2023 - change triggering comment */
 #include "descale.h"
 #include "just_do_coffee.h"
-#include "../peripherals/internal_watchdog.h"
 #include "../lcd/lcd.h"
 const int DESCALE_MAX_CYCLES = 100;
 
@@ -12,6 +11,39 @@ uint8_t counter = 0;
 uint32_t descalingTimer = 0;
 int descalingCycle = 0;
 
+namespace {
+#ifdef HAVE_GAGGIA_V2
+constexpr uint16_t pulseDurationsMs[] = {500, 1200, 500, 1200};
+#else
+constexpr uint16_t pulseDurationsMs[] = {1000, 200, 1000, 200, 1000};
+#endif
+uint8_t pulseStep = 0;
+
+void stopDescaleOutputs() {
+  setPumpOff();
+  closeValve();
+  setSteamValveRelayOff();
+}
+
+void startPulseStep(uint32_t now) {
+  descalingTimer = now;
+#ifdef HAVE_GAGGIA_V2
+  if (pulseStep % 2 == 0) setPumpFullOn();
+  else setPumpOff();
+#else
+  if (pulseStep == 0) setPumpFullOn();
+  if (pulseStep % 2 == 0) closeValve();
+  else openValve();
+#endif
+}
+}
+
+void cancelDescalePulse() {
+  if (descalingState != DescalingState::PULSE) return;
+  stopDescaleOutputs();
+  descalingState = DescalingState::FINISHED;
+}
+
 void deScale(const eepromValues_t &runningCfg, const SensorState &currentState) {
   const bool cleaningWasActive = descalingState != DescalingState::IDLE;
   const bool brewRequested = currentState.brewSwitchState && brewState();
@@ -20,9 +52,8 @@ void deScale(const eepromValues_t &runningCfg, const SensorState &currentState) 
   if (cleaningWasActive && !brewRequested) descalingState = DescalingState::FINISHED;
 
   if (currentState.waterLvl <= 4u) {
-    setPumpOff();
-    closeValve();
-    setSteamValveRelayOff();
+    if (descalingState == DescalingState::PULSE) descalingState = DescalingState::FINISHED;
+    stopDescaleOutputs();
     lcdShowPopup("Fill tank with fresh water to clean the system!");
     return;
   }  
@@ -57,22 +88,34 @@ void deScale(const eepromValues_t &runningCfg, const SensorState &currentState) 
       }
       break;
     case DescalingState::PHASE3: // Fucking up that scale big time
-      setPumpToRawValue(30);
       if (millis() - descalingTimer > DESCALE_PHASE3_EVERY) {
-        solenoidBeat();
-        lcdSetDescaleCycle(descalingCycle++);
-        if (descalingCycle <  DESCALE_MAX_CYCLES) {
-          descalingTimer = millis();
-          descalingState = DescalingState::PHASE1;
-        } else {
-          descalingState = DescalingState::FINISHED;
-        }
+        descalingState = DescalingState::PULSE;
+        pulseStep = 0;
+        startPulseStep(millis());
+      } else {
+        setPumpToRawValue(30);
       }
       break;
-    case DescalingState::FINISHED: // Scale successufuly fucked
+    case DescalingState::PULSE: {
+      // Advance a single timed step per loop so switch, water-level and
+      // sensor checks stay live between steps.
+      const uint32_t now = millis();
+      if (now - descalingTimer < pulseDurationsMs[pulseStep]) break;
+      if (++pulseStep < sizeof(pulseDurationsMs) / sizeof(pulseDurationsMs[0])) {
+        startPulseStep(now);
+        break;
+      }
+#ifndef HAVE_GAGGIA_V2
+      openValve();
+#endif
       setPumpOff();
-      closeValve();
-      setSteamValveRelayOff();
+      lcdSetDescaleCycle(descalingCycle++);
+      descalingTimer = now;
+      descalingState = descalingCycle < DESCALE_MAX_CYCLES ? DescalingState::PHASE1 : DescalingState::FINISHED;
+      break;
+    }
+    case DescalingState::FINISHED: // Scale successufuly fucked
+      stopDescaleOutputs();
       descalingState = brewRequested ? DescalingState::FINISHED : DescalingState::IDLE;
       if (millis() - descalingTimer > 1000) {
         lcdBrewTimerStop();
@@ -91,40 +134,6 @@ void deScale(const eepromValues_t &runningCfg, const SensorState &currentState) 
   } else {
     controlBoilerAtTarget(runningCfg, currentState, false, descaleTargetCelsius);
   }
-}
-
-void solenoidBeat() {
-  setPumpFullOn();
-  #ifndef HAVE_GAGGIA_V2
-  closeValve();
-  delay(1000);
-  watchdogReload();
-  openValve();
-  delay(200);
-  closeValve();
-  delay(1000);
-  watchdogReload();
-  openValve();
-  delay(200);
-  closeValve();
-  delay(1000);
-  watchdogReload();
-  openValve();
-  setPumpOff();
-  #else
-  delay(500);
-  watchdogReload();
-  setPumpOff();
-  delay(1200);
-  setPumpFullOn();
-  watchdogReload();
-  delay(500);
-  watchdogReload();
-  setPumpOff();
-  delay(1200);
-  watchdogReload();
-  #endif
- 
 }
 
 void backFlush(const SensorState &currentState) {

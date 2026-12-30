@@ -554,6 +554,11 @@ static void pageValuesRefresh() {
 static void modeSelect(void) {
   if (!systemState.startupInitFinished) return;
 
+  // Physical steam can preempt cleaning even while its page is still active.
+  if (currentState.steamSwitchState || selectedOperationalMode != OPERATION_MODES::OPMODE_descale) {
+    cancelDescalePulse();
+  }
+
   if (!brewActive || currentState.steamSwitchState ||
       selectedOperationalMode != OPERATION_MODES::OPMODE_manual) {
     // A reply from the previous manual brew must not carry into the next one.
