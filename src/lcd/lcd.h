@@ -56,6 +56,9 @@ bool lcdGetPreinfusionFlowState(void);
 bool lcdGetProfileFlowState(void);
 bool lcdGetTransitionFlowState(void);
 int lcdGetHomeScreenScalesEnabled(void);
+#ifdef ZERO_CROSS_LCD_DIAGNOSTIC
+void lcdShowZeroCrossRate();
+#endif
 int lcdGetSelectedOperationalMode(void);
 int lcdGetManualFlowVol(void);
 int lcdGetDescaleCycle(void);

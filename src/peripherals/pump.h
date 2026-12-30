@@ -16,6 +16,9 @@ void setPumpFullOn(void);
 void setPumpToRawValue(const uint8_t val);
 long  getAndResetClickCounter(void);
 int getCPS(void);
+#ifdef ZERO_CROSS_LCD_DIAGNOSTIC
+uint32_t getZeroCrossEvents();
+#endif
 void pumpPhaseShift(void);
 void pumpStopAfter(const uint8_t val);
 float getPumpFlow(const float cps, const float pressure);

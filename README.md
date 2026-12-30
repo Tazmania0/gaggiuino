@@ -149,3 +149,17 @@ Review `extra_defines.ini`, particularly `G2VALVE_PRESSURE`, before flashing.
 This firmware controls mains-powered heating and pumping equipment; test every
 new build with appropriate electrical safety precautions and independent
 temperature, pressure, and volume checks.
+
+### Home screen zero-cross diagnostic
+
+Uncomment `-DZERO_CROSS_LCD_DIAGNOSTIC` in the `lego-v2-stlink` environment in
+`extra_defines.ini` and rebuild to enable this diagnostic. The top-left
+`ZC 100/s` readout shows how many zero-cross
+events PSM accepts per second, including when the pump is idle. If the detector
+produces one accepted edge per half-cycle, expect about 100/s on 50 Hz mains or
+120/s on 60 Hz mains.
+
+On the tested Gaggia V2 controller, the Home screen reported 100 ZC/s.
+
+Comment out the flag and rebuild to hide the readout. The diagnostic uses the
+existing Nextion display firmware.

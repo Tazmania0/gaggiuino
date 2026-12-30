@@ -521,6 +521,9 @@ static void lcdRefresh(void) {
         lcdSetTankWaterLvl(currentState.waterLvl);
         //weight
         if (homeScreenScalesEnabled) lcdSetWeight(currentState.weight);
+        #ifdef ZERO_CROSS_LCD_DIAGNOSTIC
+        lcdShowZeroCrossRate();
+        #endif
         break;
       case NextionPage::BrewGraph:
             #if defined(EXTRA_PUCK_DATA) && defined(PREDICTIVE_POWER)

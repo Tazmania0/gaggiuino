@@ -8,6 +8,19 @@
 #include <array>
 PSM pump(zcPin, dimmerPin, PUMP_RANGE, ZC_MODE, 1, 6);
 
+#ifdef ZERO_CROSS_LCD_DIAGNOSTIC
+static volatile uint32_t zeroCrossEvents = 0;
+
+// PSM calls this hook after accepting an edge, including while the pump is idle.
+void onPSMInterrupt() {
+  ++zeroCrossEvents;
+}
+
+uint32_t getZeroCrossEvents() {
+  return zeroCrossEvents;
+}
+#endif
+
 float flowPerClickAtZeroBar = 0.27f;
 int maxPumpClicksPerSecond = 50;
 // E5/ULKA normalized flow curve fit from the CEME pressure/flow data.

@@ -3,6 +3,9 @@
 //#include "pindef.h"
 #include "log.h"
 #include <Arduino.h>
+#ifdef ZERO_CROSS_LCD_DIAGNOSTIC
+#include "../peripherals/pump.h"
+#endif
 
 EasyNex myNex(USART_LCD);
 volatile NextionPage lcdCurrentPageId;
@@ -718,6 +721,25 @@ void lcdShowDebug(int val1, int val2) {
   myNex.writeNum("debug1",val1);
   myNex.writeNum("debug2",val2);
 }
+
+#ifdef ZERO_CROSS_LCD_DIAGNOSTIC
+void lcdShowZeroCrossRate() {
+  const uint32_t now = millis();
+  const uint32_t events = getZeroCrossEvents();
+  static uint32_t lastUpdate = now;
+  static uint32_t lastEvents = events;
+  const uint32_t elapsed = now - lastUpdate;
+  if (elapsed < 1000u) return;
+
+  const uint32_t edges = events - lastEvents;
+  lastUpdate = now;
+  lastEvents = events;
+  const unsigned long rate = (1000ULL * edges + elapsed / 2) / elapsed;
+  char command[72];
+  snprintf(command, sizeof(command), "xstr 0,0,84,14,0,WHITE,BLACK,0,1,1,\"ZC %lu/s\"", rate);
+  myNex.writeStr(command);
+}
+#endif
 
 void lcdShowPopup(const char *msg) {
   static unsigned int timer;
