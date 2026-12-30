@@ -782,7 +782,17 @@ void lcdSetTankWaterLvl(uint16_t val) {
   myNex.writeNum("j0.val", val);
 }
 void lcdTargetState(int val) {
+  constexpr uint32_t refreshIntervalMs = 1000;
+  static int lastSentState = -1; // The heating modes sent to Nextion are nonnegative.
+  static uint32_t lastSentAt = 0;
+  const uint32_t now = millis();
+
+  // Send mode changes immediately. Repeat unchanged state once a second so
+  // a standalone display reset can recover the current heating indication.
+  if (val == lastSentState && now - lastSentAt < refreshIntervalMs) return;
   myNex.writeNum("targetState", val);
+  lastSentState = val;
+  lastSentAt = now;
 }
 
 void lcdBrewTimerStart(void) {
