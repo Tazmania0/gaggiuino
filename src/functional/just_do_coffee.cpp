@@ -3,6 +3,75 @@
 #include "heater_safety.h"
 #include "../lcd/lcd.h"
 extern unsigned long steamTime;
+
+#ifdef EXTRA_OPTIONS
+namespace {
+constexpr uint32_t cooldownPulseMs = 200;
+constexpr uint32_t cooldownRestMs = 200;
+uint32_t auxPumpStartedAt = 0;
+uint32_t auxPumpDurationMs = 0;
+uint32_t cooldownStoppedAt = 0;
+bool cooldownActive = false;
+bool cooldownResting = false;
+
+void startAuxPumpAction(uint32_t now, uint32_t durationMs, bool cooldown) {
+  auxPumpStartedAt = now;
+  auxPumpDurationMs = durationMs;
+  cooldownActive = cooldown;
+  systemState.auxPumpAction = true;
+}
+
+bool cooldownReady(uint32_t now) {
+  if (cooldownResting && now - cooldownStoppedAt < cooldownRestMs) return false;
+  cooldownResting = false;
+  return true;
+}
+
+void requestCooldownPulse(const SensorState &state) {
+  if (!systemState.startupInitFinished || state.brewSwitchState ||
+      state.steamSwitchState || state.hotWaterSwitchState) return;
+
+  if (!systemState.auxPumpAction) {
+    const uint32_t now = millis();
+    // Let the pump stay off between pulses even if the boiler is still hot.
+    if (!cooldownReady(now)) return;
+    startAuxPumpAction(now, cooldownPulseMs, true);
+  }
+  if (!cooldownActive) return; // Pressure maintenance owns the current pulse.
+
+  // Idle mode handlers may clear pump or valve outputs before this call.
+  // Reassert the cooldown outputs without moving the pulse deadline.
+  setPumpToRawValue(5);
+  openValve();
+}
+}
+
+void serviceAuxPumpAction(bool interrupted) {
+  if (!systemState.auxPumpAction) return;
+  const uint32_t now = millis();
+  // Unsigned elapsed time also expires the pulse across millis() rollover.
+  if (!interrupted && now - auxPumpStartedAt < auxPumpDurationMs) return;
+
+  if (cooldownActive) {
+    cooldownStoppedAt = now;
+    cooldownResting = true;
+  }
+  cooldownActive = false;
+  systemState.auxPumpAction = false;
+  setPumpOff();
+  closeValve();
+}
+
+bool startPressureMaintenancePulse(uint8_t rawPumpValue) {
+  if (systemState.auxPumpAction) return false;
+  const uint32_t now = millis();
+  if (!cooldownReady(now)) return false;
+  startAuxPumpAction(now, 500, false);
+  setPumpToRawValue(rawPumpValue);
+  return true;
+}
+#endif
+
 // inline static float TEMP_DELTA(float d) { return (d*DELTA_RANGE); }
 #ifndef HAVE_GAGGIA_V2 //Gaggia classic boiler is 100ml, 0.75 C temperature drop on every ml added
 inline static float TEMP_DELTA(float d, const SensorState &currentState) {
@@ -95,25 +164,11 @@ void controlBoilerAtTarget(const eepromValues_t &runningCfg, const SensorState &
       } else if (sensorTemperature < ((float)brewTempSetPoint)) {
         pulseHeaters(HPWR_OUT,  runningCfg.brewDivider, runningCfg.brewDivider, brewActive);
       } else { 
-        #ifdef PREDICTIVE_POWER //reduce boiler temperature afer shot or steam mode 
-        #ifdef EXTRA_OPTIONS
-            if(runningCfg.CoolingDown)
-              {
-        #endif
-          if ((sensorTemperature > (brewTempSetPoint + 4.0f)) && (brewTempSetPoint > 40.0f))
-          {
-            setPumpToRawValue(5);
-            openValve();
-            systemState.auxPumpAction = true;
-            extern unsigned long AuxPumpActionTimer;
-            AuxPumpActionTimer = millis() + 200;
-          //    delay(200);
-          //  setPumpOff();
-          //  closeValve();
+        #if defined(PREDICTIVE_POWER) && defined(EXTRA_OPTIONS)
+          if (runningCfg.CoolingDown && sensorTemperature > brewTempSetPoint + 4.0f &&
+              brewTempSetPoint > 40.0f) {
+            requestCooldownPulse(currentState);
           }
-      #ifdef EXTRA_OPTIONS
-        }
-      #endif
         #endif   
         setBoilerOff();
       }
@@ -122,23 +177,11 @@ void controlBoilerAtTarget(const eepromValues_t &runningCfg, const SensorState &
     #endif
     }
     #else //HAVE_PID 
-     #ifdef EXTRA_OPTIONS
-     if(runningCfg.CoolingDown)
-     {
-     #endif
-     if ((sensorTemperature > (brewTempSetPoint + 4.0f)) && (brewTempSetPoint > 40.0f))
-          {
-            setPumpToRawValue(5);
-            openValve();
-            systemState.auxPumpAction = true;
-            extern unsigned long AuxPumpActionTimer;
-            AuxPumpActionTimer = millis() + 200;
-          //    delay(200);
-          //  setPumpOff();
-          //  closeValve();
-          }
-       #ifdef EXTRA_OPTIONS
-        }
+      #ifdef EXTRA_OPTIONS
+      if (runningCfg.CoolingDown && sensorTemperature > brewTempSetPoint + 4.0f &&
+          brewTempSetPoint > 40.0f) {
+        requestCooldownPulse(currentState);
+      }
       #endif
        
   #endif //HAVE_PID  

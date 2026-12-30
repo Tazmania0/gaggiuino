@@ -42,6 +42,10 @@ enum class HEATING {
 void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentState, const bool brewActive);
 void controlBoilerAtTarget(const eepromValues_t &runningCfg, const SensorState &currentState,
                            bool brewActive, uint16_t targetCelsius);
+#ifdef EXTRA_OPTIONS
+void serviceAuxPumpAction(bool interrupted);
+bool startPressureMaintenancePulse(uint8_t rawPumpValue);
+#endif
 void pulseHeaters(const uint32_t pulseLength, const int factor_1, const int factor_2, const bool brewActive);
 void steamCtrl(const eepromValues_t &runningCfg, SensorState &currentState);
 void hotWaterMode(const SensorState &currentState);

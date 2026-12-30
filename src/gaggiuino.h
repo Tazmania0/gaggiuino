@@ -98,10 +98,6 @@ float preheatPower = 0.0f;
 #endif
 #endif
 
-#ifdef EXTRA_OPTIONS
-unsigned long AuxPumpActionTimer = 0U; 
-#endif
-
 //scales vars
 Measurements weightMeasurements(4);
 

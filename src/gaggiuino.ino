@@ -266,26 +266,12 @@ void loop(void) {
     lcdRestoreAfterReset(runningCfg);
   }
   retryDisplayMode();
-  brewDetect();
-
   #ifdef EXTRA_OPTIONS
-  if (systemState.startupInitFinished && systemState.auxPumpAction && (millis() > AuxPumpActionTimer)) {
-    systemState.auxPumpAction = false;
-    setPumpOff();
-    closeValve();
-  }
-  // Retained for experimentation; automatic cooldown is intentionally disabled.
-  #if 0
-   if ((currentState.smootedTemperature >  (ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp + 4.0f)) &&  ACTIVE_PROFILE(runningCfg).setpoint > 40 &&  !systemState.auxPumpAction
-   && !currentState.steamSwitchState && systemState.startupInitFinished && !brewActive)
-   {
-      systemState.auxPumpAction = true;
-      AuxPumpActionTimer = millis() + 200;
-      openValve();
-      setPumpToRawValue(3);
-   }
-   #endif
+  // Release the auxiliary pump before any foreground mode takes ownership.
+  serviceAuxPumpAction(currentState.brewSwitchState || currentState.steamSwitchState ||
+                       currentState.hotWaterSwitchState);
   #endif
+  brewDetect();
 
   modeSelect();
   lcdRefresh();
@@ -1235,7 +1221,7 @@ static void profiling(void) {
       setPumpFlow(newFlowValue, pressureRestriction, currentState);
     }
   } else {
-    #ifdef HAVE_GAGGIA_V2
+    #if defined(HAVE_GAGGIA_V2) && defined(EXTRA_OPTIONS)
     // preventS PUMP deactivation during pressure maintaining phase
     if (!systemState.auxPumpAction) setPumpOff();
     #else
@@ -1466,21 +1452,12 @@ static inline void sysHealthCheck(float pressureThreshold) {
     }
     closeValve();
     #endif // V2 has a mechanical valve and cannot actively vent trapped pressure.
-    #ifdef HAVE_GAGGIA_V2
-     if(((currentState.smoothedPressure < MAINTAIN_SYS_PRESSURE)  )
-          && !currentState.steamSwitchState && systemState.startupInitFinished )
-     {
-      if(currentState.smootedTemperature < 100.0f)
-        {
-             setPumpToRawValue(50);
-        }
-      else
-      { 
-        setPumpToRawValue(10);
-      }
-     AuxPumpActionTimer = millis() + 500; 
-     systemState.auxPumpAction = true;
-     }
+    #if defined(HAVE_GAGGIA_V2) && defined(EXTRA_OPTIONS)
+    if (currentState.smoothedPressure < MAINTAIN_SYS_PRESSURE &&
+        !currentState.steamSwitchState && systemState.startupInitFinished) {
+      // Retry the pressure check after a cooldown pulse and its off interval.
+      if (!startPressureMaintenancePulse(currentState.smootedTemperature < 100.0f ? 50 : 10)) return;
+    }
     #else
       //TODO implemet cooling in case of Gaggia Classic
     #endif   
