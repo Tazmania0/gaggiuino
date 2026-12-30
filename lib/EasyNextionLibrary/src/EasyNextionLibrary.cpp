@@ -20,6 +20,7 @@ void EasyNex::begin(unsigned long baud) {
   parser.reset();
   pendingHead = pendingCount = 0;
   readyCount = 0;
+  pageCount = 0;
   numberPending = numberAvailable = drainingLateNumber = false;
   currentPageId = lastCurrentPageId = 0;
   for (unsigned i = 0; i < requestDrainBudget && _serial->available(); ++i) _serial->read();
@@ -66,7 +67,8 @@ void EasyNex::dispatch(Frame frame, bool deferTouch) {
     discardPendingTouches();
     numberPending = numberAvailable = drainingLateNumber = false;
   } else if (frame == Frame::Page) {
-    if (currentPageId != static_cast<int>(parser.number())) cancelNumberRead();
+    cancelNumberRead();
+    ++pageCount; // A reload of the same page also resets its local components.
     lastCurrentPageId = currentPageId;
     currentPageId = parser.number();
   } else if (frame == Frame::Trigger) {

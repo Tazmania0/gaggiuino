@@ -22,6 +22,7 @@ public:
   String readStr(String component);
   int readByte();
   uint32_t readyGeneration() const { return readyCount; }
+  uint32_t pageGeneration() const { return pageCount; }
   void discardPendingTouches() { pendingHead = pendingCount = 0; }
 
   int currentPageId = 0;
@@ -45,6 +46,7 @@ private:
   NextionFrameParser parser;
   uint32_t lastByteAt = 0;
   uint32_t readyCount = 0;
+  uint32_t pageCount = 0;
   uint32_t numberRequestedAt = 0;
   uint32_t numberTimeoutMs = 0;
   uint32_t numberResult = 0;

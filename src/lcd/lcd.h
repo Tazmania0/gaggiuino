@@ -82,7 +82,7 @@ void lcdSetBrewTimer(int seconds);
 void lcdWarmupStateStop(void);
 
 #ifdef PREDICTIVE_POWER
-void  lcdSendFlowData(eepromValues_t & settings); 
+void lcdSendFlowData(const eepromValues_t &settings);
 void  lcdWriteVolumeError(uint8_t flowerror);
 #endif 
 #ifdef HAVE_GAGGIA_V2

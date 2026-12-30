@@ -789,7 +789,7 @@ int lcdGetManualFlowVol(void) {
 }
 
 void lcdCancelManualFlowRead() {
-  myNex.cancelNumberRead();
+  if (manualFlow.requested) myNex.cancelNumberRead();
   manualFlow = ManualFlowSample{};
 }
 
@@ -1006,34 +1006,68 @@ void lcdWarmupStateStop(void) {
   #endif
 }
 #ifdef PREDICTIVE_POWER
-/* Plots recorderd flow data in profile preview page*/
-void  lcdSendFlowData(eepromValues_t& settings) {
-  uint32_t flowSent;
-  //check if we are at correct page and FD variable is initialized with proper value
-  flowSent = myNex.readNumber("FD.val");
-  if ((flowSent == 0))
-  {
-    USART_LCD.flush();
-    uint16_t rowdata = 0;
-    char tmp[10];
-    //Waveform 1,chanel 2, 320bytes
-    USART_LCD.write("addt 1,2,320\xFF\xFF\xFF");
-    USART_LCD.flush();
-    //Transparent mode acknowledgment from Nextion
-    if (!lcdCheckSerialInit("\xFE\xFF\xFF\xFF", 4)) return;
-    for (uint8_t i = 0; (i < FLOWDATA) && (rowdata < 320); i++, rowdata += 8)
-    { //sends flow data zero hold 
-      //every point is approximately 250ms 
-      memset(&tmp, settings.flowData[settings.activeProfile][i] >> 2, 8);
-      USART_LCD.write(tmp, 8);
-    }
-     //exit transparent mode 
-    if (!lcdCheckSerialInit("\xFD\xFF\xFF\xFF", 4)) return;
-    //mark data sent 
-    myNex.writeNum("FD.val", 1);
+void lcdSendFlowData(const eepromValues_t &settings) {
+  if (lcdNeedsRestore() || myNex.currentPageId != static_cast<int>(NextionPage::GraphPreview) ||
+      settings.activeProfile >= MAX_PROFILES) return;
+
+  constexpr uint16_t graphWidth = 320;
+  constexpr uint8_t columnsPerSample = 8;
+  constexpr uint8_t columnsPerBatch = 4;
+  constexpr uint32_t batchIntervalMs = 10;
+  static_assert(graphWidth % columnsPerSample == 0 &&
+                graphWidth / columnsPerSample <= FLOWDATA, "Invalid graph preview dimensions");
+  static uint8_t samples[graphWidth / columnsPerSample];
+  static uint32_t generation = UINT32_MAX;
+  static uint32_t lastWorkAt = 0;
+  static uint16_t column = 0;
+  static bool waitingForPage = false;
+  static bool pageReady = false;
+  static bool finished = false;
+
+  const uint32_t now = millis();
+  if (generation != myNex.pageGeneration()) {
+    generation = myNex.pageGeneration();
+    lastWorkAt = now - batchIntervalMs;
+    column = 0;
+    waitingForPage = pageReady = finished = false;
   }
-  //flush serial buffer 
-  USART_LCD.flush();
+  if (finished || now - lastWorkAt < batchIntervalMs) return;
+  lastWorkAt = now;
+
+  if (!pageReady) {
+    // The page builds its other waveforms in preinitialize. Getting its
+    // page-local FD value confirms the display can process graph commands.
+    uint32_t fd = UINT32_MAX;
+    if (waitingForPage && !myNex.takeNumberResult(fd)) return;
+    if (fd == UINT32_MAX) {
+      waitingForPage = myNex.startNumberRead("FD.val", 100);
+      return;
+    }
+    waitingForPage = false;
+    if (fd != 0) {
+      finished = true;
+      return;
+    }
+    memcpy(samples, settings.flowData[settings.activeProfile], sizeof(samples));
+    pageReady = true;
+  }
+
+  // Use ordinary waveform commands so a lost handshake can't leave the
+  // display treating later UART commands as raw waveform data.
+  for (uint8_t i = 0; i < columnsPerBatch && column < graphWidth; ++i) {
+    char command[16];
+    const unsigned sample = samples[column / columnsPerSample] >> 2;
+    const int length = snprintf(command, sizeof(command), "add 1,2,%u", sample);
+    if (length <= 0 || length >= static_cast<int>(sizeof(command)) ||
+        USART_LCD.availableForWrite() < length + 3) return;
+    myNex.writeStr(command);
+    ++column;
+  }
+  constexpr char doneCommand[] = "FD.val=1";
+  if (column == graphWidth && USART_LCD.availableForWrite() >= static_cast<int>(sizeof(doneCommand) - 1 + 3)) {
+    myNex.writeStr(doneCommand);
+    finished = true;
+  }
 }
 #endif
 

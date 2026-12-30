@@ -264,6 +264,12 @@ void loop(void) {
   dutyUpdate();
  // modelAdjust();  
   #endif
+  #ifdef PREDICTIVE_POWER
+  // The graph is optional background traffic. Give actuator updates priority.
+  if (systemState.startupInitFinished && !configurationActionBusy()) {
+    lcdSendFlowData(runningCfg);
+  }
+  #endif
 
   
 //https://www.rapidtables.com/web/color/RGB_Color.html
@@ -712,11 +718,6 @@ static void lcdRefresh(void) {
         /*LCD flow output*/
         lcdSetFlow( currentState.smoothedPumpFlow * 10.f);
         break;
-    #ifdef PREDICTIVE_POWER
-      case NextionPage::GraphPreview:
-        lcdSendFlowData(runningCfg);  
-        break;
-    #endif
       default:
         break; // don't push needless data on other pages
     }
