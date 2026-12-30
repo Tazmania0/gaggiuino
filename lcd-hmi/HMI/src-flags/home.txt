@@ -23,35 +23,26 @@ Page home
             vis picScale,0
             vis btTare,0
             vis weight,0
-            //shot stuff
-            if(dS.numDoseForced.val>0)
+            // Match firmware: the override starts at 1.0 g (10 display units).
+            if(dS.numDoseForced.val>=10)
             {
                 shotTarget=dS.numDoseForced.val
             }else
             {
                 shotTarget=dS.numDose.val*shotPreset
             }
-            // Write this shit to the button
-            if(shotState.val==1&&shotTarget>0&&dS.numDoseForced.val<1)
+            // The six-character label fits targets through 999.9g.
+            if(shotState.val==1&&shotTarget>0&&shotTarget<10000)
             {
-                if(shotTarget<1000)
-                {
-                    covx shotTarget,b2.txt,2,0
-                }else
-                {
-                    covx shotTarget,b2.txt,3,0
-                }
-                b2.txt=b2.txt+"g"
-            }else if(shotState.val==1&&shotTarget>=0&&dS.numDoseForced.val>1)
+                tmp.val=shotTarget/10
+                covx tmp.val,b2.txt,0,0
+                tmp.val=shotTarget%10
+                covx tmp.val,dNr.txt,1,0
+                b2.txt=b2.txt+"."+dNr.txt+"g"
+                covx dE.val,dNr.txt,0,0
+            }else
             {
-                if(dS.numDoseForced.val<1000)
-                {
-                    covx dS.numDoseForced.val,b2.txt,2,0
-                }else
-                {
-                    covx shotTarget,b2.txt,3,0
-                }
-                b2.txt=b2.txt+"g"
+                b2.txt="DOSE"
             }
             // Quick Profile stuff
             if(pId==1&&elemUpdated.val==0)
