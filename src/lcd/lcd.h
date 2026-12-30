@@ -43,9 +43,17 @@ bool lcdNeedsRestore();
 bool lcdRestoreAfterReset(eepromValues_t &runningSettings);
 void lcdWakeUp(void);
 
-bool lcdFetchCurrentProfile(eepromValues_t & settings);
 void lcdPollLedPreview(eepromValues_t &settings, bool enabled);
-bool lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile);
+enum class LcdSettingsResult { Pending, Ready, Failed, Cancelled };
+struct LcdPageValues {
+  int scalesEnabled = -1;
+  int mode = -1;
+};
+uint32_t lcdPageGeneration();
+uint32_t lcdTouchPageGeneration();
+bool lcdStartSettingsRead(NextionPage page, int targetProfile, bool fullProfile = false);
+LcdSettingsResult lcdPollSettingsRead(eepromValues_t &settings, LcdPageValues *pageValues = nullptr);
+void lcdCancelSettingsRead();
 int lcdGetSelectedProfile(void);
 // Return false without changing flow when the type reply is invalid or stale.
 bool lcdGetPreinfusionFlowState(bool &flow);

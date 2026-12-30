@@ -18,6 +18,7 @@ using TouchHandler = void (*)();
 struct TouchEvent {
   TouchHandler handler;
   int pageId;
+  uint32_t pageGeneration;
 };
 
 constexpr uint8_t touchQueueSize = 8;
@@ -26,6 +27,7 @@ uint8_t touchHead = 0;
 uint8_t touchCount = 0;
 bool touchQueueOverflow = false;
 uint32_t restoredGeneration = 0;
+uint32_t touchPageGeneration = 0;
 
 struct ManualFlowSample {
   int value = -1;
@@ -42,6 +44,29 @@ struct LedPreviewRead {
 };
 LedPreviewRead ledPreview;
 
+struct SettingsRead {
+  enum class Reply { None, Number, Name };
+  static constexpr uint8_t capacity = 48;
+  uint32_t values[capacity];
+  bool valid[capacity];
+  char name[PROFILE_NAME_LENGTH];
+  char nameComponent[sizeof("home.qPf1.txt")];
+  const char *nextNumber = nullptr;
+  NextionPage page;
+  int targetProfile;
+  uint32_t pageGeneration;
+  uint32_t startedAt;
+  uint8_t count = 0;
+  uint8_t cursor = 0;
+  bool active = false;
+  bool fullProfile;
+  bool wantName = false;
+  bool nameRead = false;
+  bool nameValid = false;
+  Reply awaiting = Reply::None;
+};
+SettingsRead settingsRead{};
+
 void queueTouch(TouchHandler handler) {
   // Keep the controller action outside the library callback. EasyNextion
   // also defers any touch it receives while waiting for a get reply.
@@ -51,7 +76,7 @@ void queueTouch(TouchHandler handler) {
     return;
   }
   const uint8_t tail = (touchHead + touchCount) % touchQueueSize;
-  touchQueue[tail] = {handler, myNex.currentPageId};
+  touchQueue[tail] = {handler, myNex.currentPageId, myNex.pageGeneration()};
   ++touchCount;
 }
 }
@@ -113,8 +138,8 @@ bool lcdCheckSerialInit(const char* expectedOutput, size_t expectedLen) {
 void lcdListen(void) {
   // Service queued events before parsing another frame. Run at most one
   // action per call so a burst of touches doesn't run as one long batch.
-  // Keep receiving while an LED preview read owns the numeric reply channel.
-  if (touchCount == 0 || ledPreview.pending) myNex.NextionListen();
+  // Keep receiving while a background get owns the reply channel.
+  if (touchCount == 0 || ledPreview.pending || settingsRead.active) myNex.NextionListen();
   lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
   if (lcdNeedsRestore()) {
     touchHead = touchCount = 0;
@@ -132,7 +157,7 @@ void lcdListen(void) {
   }
   // A queued Save can issue its own get as soon as the preview reply is
   // consumed or drained. Never apply a preview captured before the action.
-  if (ledPreview.pending) return;
+  if (ledPreview.pending || settingsRead.active) return;
   if (touchCount != 0) {
     ledPreview.sample = UINT32_MAX;
     const TouchEvent event = touchQueue[touchHead];
@@ -140,7 +165,10 @@ void lcdListen(void) {
     --touchCount;
     // Drop actions after navigation to avoid applying a delayed touch to
     // a different settings page or profile.
-    if (event.pageId == myNex.currentPageId) event.handler();
+    if (event.pageId == myNex.currentPageId) {
+      touchPageGeneration = event.pageGeneration;
+      event.handler();
+    }
     lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
   }
   if (touchQueueOverflow) {
@@ -478,13 +506,21 @@ static bool settingsReadFailed = false;
 static int readSelectedProfile();
 
 static bool tryReadSetting(const char *component, uint32_t &value) {
-  if (readingSettings && (settingsReadFailed || lcdNeedsRestore())) {
+  if (readingSettings) {
+    if (settingsReadFailed) return false;
+    if (settingsRead.cursor < settingsRead.count) {
+      const uint8_t index = settingsRead.cursor++;
+      if (settingsRead.valid[index]) {
+        value = settingsRead.values[index];
+        return true;
+      }
+    } else if (settingsRead.count < SettingsRead::capacity) {
+      settingsRead.nextNumber = component;
+    }
     settingsReadFailed = true;
     return false;
   }
-  if (myNex.readNumber(component, value)) return true;
-  if (readingSettings) settingsReadFailed = true;
-  return false;
+  return myNex.readNumber(component, value);
 }
 
 static uint32_t readSetting(const char *component) {
@@ -548,10 +584,14 @@ static uint16_t readProfileCurve(const char *component) {
 }
 
 static bool lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t index /* 0-offset */) {
-  String buttonElemId = String("home.qPf") + (index + 1) + ".txt";
-  // Read into the candidate profile only after a complete text reply.
-  // "ERROR" itself is still a valid profile name.
-  return myNex.readStr(buttonElemId, profile.name, sizeof(profile.name));
+  if (!settingsRead.nameRead) {
+    snprintf(settingsRead.nameComponent, sizeof(settingsRead.nameComponent), "home.qPf%c.txt", '1' + index);
+    settingsRead.wantName = true;
+    return false;
+  }
+  if (!settingsRead.nameValid) return false;
+  snprintf(profile.name, sizeof(profile.name), "%s", settingsRead.name);
+  return true;
 }
 
 void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
@@ -657,23 +697,16 @@ void lcdFetchTemp(eepromValues_t::profile_t &profile) {
 * Overwrites the entire profile in the index corresponding to
 * the currently selected profile on the screen.
 */
-bool lcdFetchCurrentProfile(eepromValues_t &destination) {
-  if (readingSettings || lcdNeedsRestore()) return false;
-  readingSettings = true;
-  settingsReadFailed = false;
-  eepromValues_t settings = destination;
+static void lcdFetchCurrentProfile(eepromValues_t &settings) {
   // Target save to the currently selected profile on screen (can be different from runningCfg on long press)
-  const int selected = readSelectedProfile();
-  if (selected < 0) {
-    readingSettings = false;
-    return false;
-  }
-  settings.activeProfile = selected;
+  const uint32_t selected = readSettingInRange("pId", 1, MAX_PROFILES);
+  if (settingsReadFailed) return;
+  settings.activeProfile = selected - 1;
   eepromValues_t::profile_t *profile = &settings.profiles[settings.activeProfile];
 
   if (!lcdFetchProfileName(*profile, settings.activeProfile)) {
-    readingSettings = false;
-    return false;
+    settingsReadFailed = true;
+    return;
   }
   lcdFetchPreinfusion(*profile);
   lcdFetchSoak(*profile);
@@ -681,10 +714,6 @@ bool lcdFetchCurrentProfile(eepromValues_t &destination) {
   lcdFetchTransitionProfile(*profile);
   lcdFetchDoseSettings(*profile);
   lcdFetchTemp(*profile);
-  readingSettings = false;
-  if (settingsReadFailed || lcdNeedsRestore()) return false;
-  destination = settings;
-  return true;
 }
 
 void lcdFetchBrewSettings(eepromValues_t &settings) {
@@ -697,7 +726,6 @@ void lcdFetchBrewSettings(eepromValues_t &settings) {
   settings.brewPreheat                    = readSetting("brewPreheat");
   #endif
   #else
-  lcdWakeUp();
   uint32_t flags                          = readSetting("flags");
   settings.homeOnShotFinish               = CHECK_BIT_VAL(flags,NextionFlags::homeOnShotFinish);
   settings.basketPrefill                  = CHECK_BIT_VAL(flags,NextionFlags::basketPrefill);
@@ -778,7 +806,7 @@ void lcdPollLedPreview(eepromValues_t &settings, bool enabled) {
   static uint32_t lastRequestAt = now - pollIntervalMs;
   // Leave the numeric channel to manual flow and user actions. The listener
   // collects the LED reply later, so a missing sample leaves the preview alone.
-  if (ledPreview.pending || manualFlow.requested || touchCount != 0 ||
+  if (ledPreview.pending || manualFlow.requested || settingsRead.active || touchCount != 0 ||
       now - lastRequestAt < pollIntervalMs || USART_LCD.availableForWrite() < requestBytes) return;
   if (myNex.startNumberRead("ledNum", replyTimeoutMs)) {
     ledPreview.pending = true;
@@ -788,21 +816,13 @@ void lcdPollLedPreview(eepromValues_t &settings, bool enabled) {
 }
 
 static void lcdFetchLed(eepromValues_t &settings) {
-  if (lcdNeedsRestore()) return;
   // Saving needs the current edit, even if the preview missed its last reply.
-  const uint32_t ledNum = myNex.readNumber("ledNum");
-  if (ledNum == UINT32_MAX) {
-    if (readingSettings) settingsReadFailed = true;
-    return;
-  }
+  const uint32_t ledNum = readSetting("ledNum");
+  if (settingsReadFailed) return;
   applyLedSettings(settings, ledNum);
 }
 
-bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfile) {
-  if (readingSettings || lcdNeedsRestore() || targetProfile < 0 || targetProfile >= MAX_PROFILES) return false;
-  readingSettings = true;
-  settingsReadFailed = false;
-  eepromValues_t settings = destination;
+static void lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile) {
   switch (page) {
     case NextionPage::BrewMore:
       lcdFetchBrewSettings(settings);
@@ -835,10 +855,103 @@ bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfi
     default:
       break;
   }
-  readingSettings = false;
-  if (settingsReadFailed || lcdNeedsRestore()) return false;
-  destination = settings;
+}
+
+uint32_t lcdPageGeneration() {
+  return myNex.pageGeneration();
+}
+
+uint32_t lcdTouchPageGeneration() {
+  return touchPageGeneration;
+}
+
+bool lcdStartSettingsRead(NextionPage page, int targetProfile, bool fullProfile) {
+  if (settingsRead.active || lcdNeedsRestore() || targetProfile < 0 || targetProfile >= MAX_PROFILES) return false;
+  settingsRead = SettingsRead{};
+  settingsRead.active = true;
+  settingsRead.page = page;
+  settingsRead.targetProfile = targetProfile;
+  settingsRead.fullProfile = fullProfile;
+  settingsRead.pageGeneration = lcdPageGeneration();
+  settingsRead.startedAt = millis();
   return true;
+}
+
+void lcdCancelSettingsRead() {
+  if (settingsRead.awaiting != SettingsRead::Reply::None) myNex.cancelNumberRead();
+  settingsRead.awaiting = SettingsRead::Reply::None;
+  settingsRead.active = false;
+}
+
+LcdSettingsResult lcdPollSettingsRead(eepromValues_t &destination, LcdPageValues *pageValues) {
+  using Reply = SettingsRead::Reply;
+  if (!settingsRead.active || lcdNeedsRestore() || settingsRead.pageGeneration != lcdPageGeneration()) {
+    lcdCancelSettingsRead();
+    return LcdSettingsResult::Cancelled;
+  }
+  // Keep the entire batch bounded, including time spent waiting for the bus.
+  constexpr uint32_t batchTimeoutMs = 2000;
+  constexpr uint32_t replyTimeoutMs = 100;
+  if (millis() - settingsRead.startedAt >= batchTimeoutMs) {
+    lcdCancelSettingsRead();
+    return LcdSettingsResult::Failed;
+  }
+  if (settingsRead.awaiting == Reply::Number) {
+    const uint8_t index = settingsRead.count;
+    if (!myNex.takeNumberResult(settingsRead.values[index], settingsRead.valid[index])) return LcdSettingsResult::Pending;
+    ++settingsRead.count;
+  } else if (settingsRead.awaiting == Reply::Name) {
+    if (!myNex.takeTextResult(settingsRead.nameValid)) return LcdSettingsResult::Pending;
+    settingsRead.nameRead = true;
+  }
+  settingsRead.awaiting = Reply::None;
+
+  // Replay the existing field validation against cached replies. Stop at
+  // the first missing field and issue only that get on this control pass.
+  eepromValues_t candidate = destination;
+  settingsRead.cursor = 0;
+  settingsRead.nextNumber = nullptr;
+  settingsRead.wantName = false;
+  readingSettings = true;
+  settingsReadFailed = false;
+  if (settingsRead.fullProfile) lcdFetchCurrentProfile(candidate);
+  else lcdFetchPage(candidate, settingsRead.page, settingsRead.targetProfile);
+  const bool validSettings = !settingsReadFailed;
+
+  LcdPageValues values;
+  if (pageValues && !settingsRead.nextNumber && !settingsRead.wantName) {
+    uint32_t reply;
+    // Scales visibility and mode are independent of settings validation.
+    settingsReadFailed = false;
+    if (lcdCurrentPageId == NextionPage::Home && tryReadSetting("scEn.val", reply) && reply <= 1) {
+      values.scalesEnabled = reply;
+    }
+    if (!settingsRead.nextNumber) {
+      settingsReadFailed = false;
+      if (tryReadSetting("modeSelect", reply) && reply <= INT32_MAX) values.mode = reply;
+    }
+  }
+  readingSettings = false;
+
+  const char *component = settingsRead.wantName ? settingsRead.nameComponent : settingsRead.nextNumber;
+  if (component) {
+    constexpr size_t framingBytes = sizeof("get ") - 1 + 3;
+    if (USART_LCD.availableForWrite() < static_cast<int>(strlen(component) + framingBytes)) return LcdSettingsResult::Pending;
+    if (settingsRead.wantName) {
+      if (myNex.startTextRead(component, settingsRead.name, sizeof(settingsRead.name), replyTimeoutMs)) {
+        settingsRead.awaiting = Reply::Name;
+      }
+    } else if (myNex.startNumberRead(component, replyTimeoutMs)) {
+      settingsRead.awaiting = Reply::Number;
+    }
+    return LcdSettingsResult::Pending;
+  }
+
+  settingsRead.active = false;
+  if (pageValues) *pageValues = values;
+  if (!validSettings) return LcdSettingsResult::Failed;
+  destination = candidate;
+  return LcdSettingsResult::Ready;
 }
 
 static int readSelectedProfile() {
@@ -893,7 +1006,7 @@ bool lcdGetTransitionFlowState(bool &flow) {
 int lcdGetManualFlowVol(void) {
   // bM.h0 is page-local. Another page can have a different slider named h0.
   constexpr int manualPage = static_cast<int>(NextionPage::BrewManual);
-  if (lcdNeedsRestore() || myNex.currentPageId != manualPage || ledPreview.pending) {
+  if (lcdNeedsRestore() || myNex.currentPageId != manualPage || ledPreview.pending || settingsRead.active) {
     lcdCancelManualFlowRead();
     return -1;
   }
@@ -1146,7 +1259,7 @@ void lcdWarmupStateStop(void) {
 }
 #ifdef PREDICTIVE_POWER
 void lcdSendFlowData(const eepromValues_t &settings) {
-  if (lcdNeedsRestore() || myNex.currentPageId != static_cast<int>(NextionPage::GraphPreview) ||
+  if (settingsRead.active || lcdNeedsRestore() || myNex.currentPageId != static_cast<int>(NextionPage::GraphPreview) ||
       settings.activeProfile >= MAX_PROFILES) return;
 
   constexpr uint16_t graphWidth = 320;

@@ -22,8 +22,7 @@ void EasyNex::begin(unsigned long baud) {
   pendingHead = pendingCount = 0;
   readyCount = 0;
   pageCount = 0;
-  numberPending = numberAvailable = false;
-  lateReply = Frame::None;
+  pendingReply = availableReply = lateReply = Frame::None;
   currentPageId = lastCurrentPageId = 0;
   for (unsigned i = 0; i < requestDrainBudget && _serial->available(); ++i) _serial->read();
 }
@@ -67,8 +66,7 @@ void EasyNex::dispatch(Frame frame, bool deferTouch) {
     ++readyCount;
     lastCurrentPageId = currentPageId = -1;
     discardPendingTouches();
-    numberPending = numberAvailable = false;
-    lateReply = Frame::None;
+    pendingReply = availableReply = lateReply = Frame::None;
   } else if (frame == Frame::Page) {
     cancelNumberRead();
     ++pageCount; // A reload of the same page also resets its local components.
@@ -86,11 +84,18 @@ void EasyNex::dispatch(Frame frame, bool deferTouch) {
   } else if (lateReply != Frame::None && frame == lateReply) {
     // Consume only the expected reply type. Page and touch frames still run.
     lateReply = Frame::None;
-  } else if (numberPending && (frame == Frame::Number || frame == Frame::Error)) {
-    numberResult = frame == Frame::Number ? parser.number() : UINT32_MAX;
-    numberAvailable = true;
-    numberPending = false;
-    if (frame == Frame::Error) drainLateReply(Frame::Number, numberRequestedAt);
+  } else if (pendingReply != Frame::None && (frame == pendingReply || frame == Frame::Error)) {
+    if (frame == Frame::Error) {
+      drainLateReply(pendingReply, numberRequestedAt);
+      finishRead(false);
+    } else if (frame == Frame::Text) {
+      const size_t length = strlen(parser.text());
+      if (length < textCapacity) memcpy(textDestination, parser.text(), length + 1);
+      finishRead(length < textCapacity);
+    } else {
+      numberResult = parser.number();
+      finishRead(true);
+    }
   }
 }
 
@@ -151,21 +156,36 @@ bool EasyNex::request(const String &component, Frame expected, uint32_t timeoutM
 }
 
 bool EasyNex::startNumberRead(const char *component, uint32_t timeoutMs) {
-  if (numberChannelBusy() || numberAvailable || parser.partial() || _serial->available()) return false;
+  return startRead(component, Frame::Number, timeoutMs);
+}
+
+bool EasyNex::startTextRead(const char *component, char *destination, size_t capacity, uint32_t timeoutMs) {
+  if (!destination || !capacity || !startRead(component, Frame::Text, timeoutMs)) return false;
+  textDestination = destination;
+  textCapacity = capacity;
+  return true;
+}
+
+bool EasyNex::startRead(const char *component, Frame expected, uint32_t timeoutMs) {
+  if (numberChannelBusy() || availableReply != Frame::None || parser.partial() || _serial->available()) return false;
   numberRequestedAt = millis();
   numberTimeoutMs = timeoutMs;
-  numberPending = true;
+  pendingReply = expected;
   writeStr(String("get ") + component);
   return true;
 }
 
+void EasyNex::finishRead(bool ok) {
+  availableReply = pendingReply;
+  pendingReply = Frame::None;
+  replyOk = ok;
+}
+
 void EasyNex::expireNumberRead() {
   const uint32_t elapsed = static_cast<uint32_t>(millis()) - numberRequestedAt;
-  if (numberPending && elapsed >= numberTimeoutMs) {
-    numberPending = false;
-    numberAvailable = true;
-    numberResult = UINT32_MAX;
-    drainLateReply(Frame::Number, numberRequestedAt);
+  if (pendingReply != Frame::None && elapsed >= numberTimeoutMs) {
+    drainLateReply(pendingReply, numberRequestedAt);
+    finishRead(false);
   }
   if (lateReply != Frame::None &&
       static_cast<uint32_t>(millis()) - lateReplyStartedAt >= replyTimeoutMs) {
@@ -180,21 +200,36 @@ void EasyNex::drainLateReply(Frame expected, uint32_t startedAt) {
 
 bool EasyNex::numberChannelBusy() {
   expireNumberRead();
-  return numberPending || lateReply != Frame::None;
+  return pendingReply != Frame::None || lateReply != Frame::None;
 }
 
 bool EasyNex::takeNumberResult(uint32_t &value) {
+  bool ok;
+  if (!takeNumberResult(value, ok)) return false;
+  if (!ok) value = UINT32_MAX;
+  return true;
+}
+
+bool EasyNex::takeNumberResult(uint32_t &value, bool &ok) {
   expireNumberRead();
-  if (!numberAvailable) return false;
-  value = numberResult;
-  numberAvailable = false;
+  if (availableReply != Frame::Number) return false;
+  ok = replyOk;
+  if (ok) value = numberResult;
+  availableReply = Frame::None;
+  return true;
+}
+
+bool EasyNex::takeTextResult(bool &ok) {
+  expireNumberRead();
+  if (availableReply != Frame::Text) return false;
+  ok = replyOk;
+  availableReply = Frame::None;
   return true;
 }
 
 void EasyNex::cancelNumberRead() {
-  if (numberPending) drainLateReply(Frame::Number, numberRequestedAt);
-  numberPending = false;
-  numberAvailable = false;
+  if (pendingReply != Frame::None) drainLateReply(pendingReply, numberRequestedAt);
+  pendingReply = availableReply = Frame::None;
 }
 
 uint32_t EasyNex::readNumber(String component) {

@@ -20,6 +20,10 @@ public:
   bool readNumber(const String &component, uint32_t &value, uint32_t timeoutMs);
   bool startNumberRead(const char *component, uint32_t timeoutMs);
   bool takeNumberResult(uint32_t &value);
+  bool takeNumberResult(uint32_t &value, bool &ok);
+  bool startTextRead(const char *component, char *destination, size_t capacity, uint32_t timeoutMs);
+  bool takeTextResult(bool &ok);
+  // Cancels the outstanding asynchronous get, including text reads.
   void cancelNumberRead();
   bool numberChannelBusy();
   String readStr(String component);
@@ -45,6 +49,8 @@ private:
   bool request(const String &component, Frame expected, uint32_t timeoutMs);
   void expireNumberRead();
   void drainLateReply(Frame expected, uint32_t startedAt);
+  bool startRead(const char *component, Frame expected, uint32_t timeoutMs);
+  void finishRead(bool ok);
   void dispatch(Frame frame, bool deferTouch);
   void callTriggerFunction(uint8_t triggerId);
 
@@ -58,8 +64,11 @@ private:
   uint32_t numberResult = 0;
   uint32_t lateReplyStartedAt = 0;
   Frame lateReply = Frame::None;
-  bool numberPending = false;
-  bool numberAvailable = false;
+  Frame pendingReply = Frame::None;
+  Frame availableReply = Frame::None;
+  bool replyOk = false;
+  char *textDestination = nullptr;
+  size_t textCapacity = 0;
   DeferredTouch pending[touchCapacity];
   uint8_t pendingHead = 0;
   uint8_t pendingCount = 0;

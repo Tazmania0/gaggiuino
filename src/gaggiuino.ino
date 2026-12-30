@@ -52,6 +52,12 @@ static bool controlFault = false;
 static bool pageRefreshPending = false;
 static bool modeRefreshPending = false;
 static bool defaultsRestartPending = false;
+enum class SettingsJob { None, PageChange, SavePage, SaveProfileAfterHome, SaveProfile };
+static SettingsJob settingsJob = SettingsJob::None;
+static eepromValues_t settingsToSave;
+static uint32_t profileSavePageGeneration;
+static uint32_t profileSaveRequestedAt;
+static void serviceSettingsReads();
 
 static bool machineOperationInProgress() {
   #ifdef EXTRA_OPTIONS
@@ -80,7 +86,7 @@ static bool acceptDisplayMode(int mode) {
 }
 
 static void retryDisplayMode() {
-  if (!modeRefreshPending || !systemState.startupInitFinished || pageRefreshPending ||
+  if (!modeRefreshPending || !systemState.startupInitFinished || settingsJob != SettingsJob::None || pageRefreshPending ||
       lcdCurrentPageId != lcdLastCurrentPageId || lcdNeedsRestore() ||
       configurationActionBusy() || lcdNumberReadBusy()) return;
 
@@ -199,7 +205,8 @@ void setup(void) {
   pumpInit(runningCfg.powerLineFrequency, runningCfg.pumpFlowAtZero);
   LOG_INFO("Pump init");
 
-  pageValuesRefresh();
+  updateProfilerPhases();
+  pageRefreshPending = true;
   LOG_INFO("Setup sequence finished");
 
   // Change LED colour on setup exit.
@@ -247,10 +254,10 @@ void loop(void) {
     return;
   }
   sensorReadSteamSwitch();
-  if (pageRefreshPending || lcdCurrentPageId != lcdLastCurrentPageId) pageValuesRefresh();
   lcdListen();
   sensorsRead();
   if (controlFault) return;
+  serviceSettingsReads();
   fillBoiler();
   if (controlFault) return;
   // Upload authoritative settings only while idle. An active shot keeps its
@@ -517,60 +524,21 @@ static void readTankWaterLevel(void) {
 //##############################################################################################################################
 //############################################______PAGE_CHANGE_VALUES_REFRESH_____#############################################
 //##############################################################################################################################
-static void refreshRunningPageSettings(NextionPage page) {
+static void applyLiveSettings(const eepromValues_t &settings) {
+  // Change derived controller parameters only after the whole read succeeds.
 #ifdef PREDICTIVE_POWER
-  const uint16_t previousHeaterPower = runningCfg.HPower;
+  if (settings.HPower != runningCfg.HPower) powerprofile.flowCapacity(settings.HPower);
 #endif
 #ifdef HAVE_PID
-  const float previousPGain = runningCfg.PGain;
-  const float previousIGain = runningCfg.IGain;
-#endif
-  if (!lcdFetchPage(runningCfg, page, runningCfg.activeProfile) ||
-      page != NextionPage::SettingsBoiler) return;
-
-  // Apply controller settings only after accepting the live configuration.
-  // The EEPROM save path uses the same reader for a separate candidate.
-#ifdef PREDICTIVE_POWER
-  if (runningCfg.HPower != previousHeaterPower) powerprofile.flowCapacity(runningCfg.HPower);
-#endif
-#ifdef HAVE_PID
-  if (runningCfg.PGain != previousPGain || runningCfg.IGain != previousIGain) {
-    heaterControl.SetTunings(runningCfg.PGain, runningCfg.IGain, 0.0f);
+  if (settings.PGain != runningCfg.PGain || settings.IGain != runningCfg.IGain) {
+    heaterControl.SetTunings(settings.PGain, settings.IGain, 0.0f);
   }
 #endif
+  runningCfg = settings;
 }
 
 static void pageValuesRefresh() {
-  // Ignore display defaults until the controller has restored this session.
-  if (lcdNeedsRestore()) return;
-  if (lcdNumberReadBusy()) {
-    pageRefreshPending = true;
-    return;
-  }
-  // Keep the operating mode and profile phases stable until the running
-  // operation has stopped. At startup this also builds the initial profile.
-  if (systemState.startupInitFinished && machineOperationInProgress()) {
-    pageRefreshPending = true;
-    return;
-  }
-  pageRefreshPending = false;
-
-  // Read the page being left, except when returning to edited values from the
-  // numeric keyboard or leaving the LED page, which is polled separately.
-  const NextionPage settingsPage =
-      (lcdLastCurrentPageId == NextionPage::KeyboardNumeric || lcdLastCurrentPageId == NextionPage::Led)
-          ? lcdCurrentPageId
-          : lcdLastCurrentPageId;
-  if (!defaultsRestartPending) refreshRunningPageSettings(settingsPage);
-  if (lcdNeedsRestore()) return; // A ready frame may have arrived during the read.
-
-  lcdUpdateHomeScreenScalesEnabled(homeScreenScalesEnabled);
-  // MODE_SELECT should always be LAST
-  modeRefreshPending = !acceptDisplayMode(lcdGetSelectedOperationalMode());
-
-  updateProfilerPhases();
-
-  lcdLastCurrentPageId = lcdCurrentPageId;
+  pageRefreshPending = true;
 }
 
 //#############################################################################################
@@ -838,30 +806,94 @@ bool lcdSwitchActiveToStoredProfile(const eepromValues_t & storedSettings) {
 
 // Save the desired temp values to EEPROM
 void lcdSaveSettingsTrigger(void) {
-  // Avoid the blocking settings read as well as the flash write while busy.
-  if (!eepromActionAllowed()) return;
+  if (settingsJob != SettingsJob::None || !eepromActionAllowed()) return;
   LOG_VERBOSE("Saving values to EEPROM");
-
-  eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
-  if (!lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, runningCfg.activeProfile)) {
+  if (!lcdStartSettingsRead(lcdCurrentPageId, runningCfg.activeProfile)) {
     lcdShowPopup("Settings read failed");
     return;
   }
-  memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
-  tryEepromWrite(eepromCurrentValues, settingsSavedMessage);
+  settingsToSave = eepromGetCurrentValues();
+  settingsJob = SettingsJob::SavePage;
 }
 
 void lcdSaveProfileTrigger(void) {
-  if (!eepromActionAllowed()) return;
+  if (settingsJob != SettingsJob::None || !eepromActionAllowed()) return;
   LOG_VERBOSE("Saving profile to EEPROM");
+  // The keyboard emits Save before returning to Home. Wait for that page
+  // notification before requesting the profile name or the profile fields.
+  profileSavePageGeneration = lcdTouchPageGeneration();
+  profileSaveRequestedAt = millis();
+  settingsJob = SettingsJob::SaveProfileAfterHome;
+}
 
-  eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
-  if (!lcdFetchCurrentProfile(eepromCurrentValues)) {
-    lcdShowPopup("Profile read failed");
+static void serviceSettingsReads() {
+  // Sampled and raw switch states can change between any two replies.
+  if (configurationActionBusy() || lcdNeedsRestore()) {
+    if (settingsJob == SettingsJob::PageChange) pageRefreshPending = true;
+    lcdCancelSettingsRead();
+    settingsJob = SettingsJob::None;
     return;
   }
-  memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
-  tryEepromWrite(eepromCurrentValues, settingsSavedMessage);
+  if (settingsJob == SettingsJob::SaveProfileAfterHome) {
+    constexpr uint32_t returnTimeoutMs = 1000;
+    if (millis() - profileSaveRequestedAt >= returnTimeoutMs) {
+      settingsJob = SettingsJob::None;
+      lcdShowPopup("Profile read failed");
+      return;
+    }
+    if (lcdPageGeneration() == profileSavePageGeneration) return;
+    if (lcdCurrentPageId != NextionPage::Home) {
+      settingsJob = SettingsJob::None;
+      return;
+    }
+    if (!lcdStartSettingsRead(NextionPage::Home, runningCfg.activeProfile, true)) return;
+    settingsToSave = eepromGetCurrentValues();
+    settingsJob = SettingsJob::SaveProfile;
+  }
+  if (settingsJob == SettingsJob::None) {
+    if (!pageRefreshPending && lcdCurrentPageId == lcdLastCurrentPageId) return;
+    if (lcdNumberReadBusy()) return;
+    // Read the page being left, except when returning from the numeric
+    // keyboard or leaving the independently polled LED preview page.
+    const NextionPage settingsPage =
+        (lcdLastCurrentPageId == NextionPage::KeyboardNumeric || lcdLastCurrentPageId == NextionPage::Led)
+            ? lcdCurrentPageId
+            : lcdLastCurrentPageId;
+    if (!lcdStartSettingsRead(defaultsRestartPending ? NextionPage::Unknown : settingsPage,
+                              runningCfg.activeProfile)) return;
+    settingsJob = SettingsJob::PageChange;
+  }
+
+  if (settingsJob == SettingsJob::PageChange) {
+    eepromValues_t candidate = runningCfg;
+    LcdPageValues values;
+    const LcdSettingsResult result = lcdPollSettingsRead(candidate, &values);
+    if (result == LcdSettingsResult::Pending) return;
+    settingsJob = SettingsJob::None;
+    if (result == LcdSettingsResult::Cancelled || configurationActionBusy()) {
+      pageRefreshPending = true;
+      return;
+    }
+    if (result == LcdSettingsResult::Ready) applyLiveSettings(candidate);
+    if (values.scalesEnabled >= 0) homeScreenScalesEnabled = values.scalesEnabled != 0;
+    modeRefreshPending = !acceptDisplayMode(values.mode);
+    updateProfilerPhases();
+    lcdLastCurrentPageId = lcdCurrentPageId;
+    pageRefreshPending = false;
+    return;
+  }
+
+  const bool fullProfile = settingsJob == SettingsJob::SaveProfile;
+  const LcdSettingsResult result = lcdPollSettingsRead(settingsToSave);
+  if (result == LcdSettingsResult::Pending) return;
+  settingsJob = SettingsJob::None;
+  if (result == LcdSettingsResult::Cancelled || !eepromActionAllowed()) return;
+  if (result == LcdSettingsResult::Failed) {
+    lcdShowPopup(fullProfile ? "Profile read failed" : "Settings read failed");
+    return;
+  }
+  memcpy(settingsToSave.flowData, runningCfg.flowData, sizeof(settingsToSave.flowData));
+  tryEepromWrite(settingsToSave, settingsSavedMessage);
 }
 
 void lcdResetSettingsTrigger(void) {
