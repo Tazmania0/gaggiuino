@@ -644,7 +644,10 @@ static void modeSelect(void) {
 static void lcdRefresh(void) {
   uint16_t tempDecimal;
 
-  if (millis() > pageRefreshTimer) {
+  const uint32_t now = millis();
+  static uint32_t lastRefreshAt = now - REFRESH_SCREEN_EVERY;
+  // Measure elapsed time so a refresh due around millis() rollover is not lost.
+  if (now - lastRefreshAt >= REFRESH_SCREEN_EVERY) {
     /*LCD pressure output, as a measure to beautify the graphs locking the live pressure read for the LCD alone*/
     #ifdef BEAUTIFY_GRAPH
       lcdSetPressure(currentState.smoothedPressure * 10.f);
@@ -730,7 +733,9 @@ static void lcdRefresh(void) {
 
     /*LCD timer and warmup*/
     if (brewActive) {
-      lcdSetBrewTimer((millis() > brewingTimer) ? (int)((millis() - brewingTimer) / 1000) : 0);
+      // Use the same unsigned elapsed time as the brew profiler.
+      const uint32_t elapsedMs = now - static_cast<uint32_t>(brewingTimer);
+      lcdSetBrewTimer(elapsedMs / 1000U);
       lcdBrewTimerStart(); // nextion timer start
       #ifndef USE_NEXTION_FLAGS
       lcdWarmupStateStop(); // Flagging warmup notification on Nextion needs to stop (if enabled)
@@ -739,7 +744,7 @@ static void lcdRefresh(void) {
       lcdBrewTimerStop(); // nextion timer stop
     }
 
-    pageRefreshTimer = millis() + REFRESH_SCREEN_EVERY;
+    lastRefreshAt = millis();
   }
 }
 //#############################################################################################

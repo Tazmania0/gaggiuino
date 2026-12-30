@@ -84,7 +84,6 @@ const float SafetyTemperature=165.0f; // Gaggia v2 thermal fuse is 168.0f set va
 
 //Timers
 unsigned long systemHealthTimer;
-unsigned long pageRefreshTimer;
 unsigned long pressureTimer;
 unsigned long brewingTimer;
 unsigned long thermoTimer;
