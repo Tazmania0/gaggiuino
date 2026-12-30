@@ -708,15 +708,18 @@ static void lcdRefresh(void) {
               lcdWriteVolumeError(flowerror);
             }
             #endif
-      case NextionPage::BrewManual:
+      case NextionPage::BrewManual: {
         // temp decimal handling
         tempDecimal = (currentState.waterTemperature - (uint16_t)currentState.waterTemperature) * 10;
         lcdSetTemperatureDecimal(tempDecimal);
-        // If the weight output is a negative value lower than -0.8 you might want to tare again before extraction starts.
-        if (currentState.shotWeight) lcdSetWeight(currentState.shotWeight > -0.8f ? currentState.shotWeight : -0.9f);
+        // Publish zero after a tare or reset to clear the previous reading.
+        // Keep the existing negative-weight indication and display signed zero as 0.0g.
+        const float displayedWeight = currentState.shotWeight > -0.8f ? currentState.shotWeight : -0.9f;
+        lcdSetWeight(displayedWeight == 0.f ? 0.f : displayedWeight);
         /*LCD flow output*/
         lcdSetFlow( currentState.smoothedPumpFlow * 10.f);
         break;
+      }
       default:
         break; // don't push needless data on other pages
     }
