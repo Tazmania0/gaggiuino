@@ -20,6 +20,8 @@ public:
   void cancelNumberRead();
   bool numberChannelBusy();
   String readStr(String component);
+  // Return false on a failed or oversized reply, leaving destination unchanged.
+  bool readStr(const String &component, char *destination, size_t capacity);
   int readByte();
   uint32_t readyGeneration() const { return readyCount; }
   uint32_t pageGeneration() const { return pageCount; }

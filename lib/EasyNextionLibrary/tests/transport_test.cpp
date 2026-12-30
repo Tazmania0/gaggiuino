@@ -65,11 +65,21 @@ int main() {
     port.rx = {0x70, 'A', 0xFF, 'B', 0xFF, 0xFF, 0xFF};
   };
   assert(display.readStr("label.txt") == "A\xFF" "B");
+  char name[9] = "Original";
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x70, 'E', 'R', 'R', 'O', 'R', 0xFF, 0xFF, 0xFF};
+  };
+  assert(display.readStr("label.txt", name, sizeof(name)) && std::string(name) == "ERROR");
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x70, 'N', 'e', 'w', 0xFF, 0xFF}; // Partial text frame.
+  };
+  assert(!display.readStr("label.txt", name, sizeof(name)) && std::string(name) == "ERROR");
   serial.onPrint = [](HardwareSerial &port) {
     port.rx = {0x70};
     for (size_t i = 0; i < NextionFrameParser::maxTextLength; ++i) port.rx.push_back('A');
     for (int i = 0; i < 3; ++i) port.rx.push_back(0xFF);
   };
+  assert(!display.readStr("label.txt", name, sizeof(name)) && std::string(name) == "ERROR");
   assert(display.readStr("label.txt").size() == NextionFrameParser::maxTextLength);
   serial.onPrint = [](HardwareSerial &port) {
     port.rx = {0x70};

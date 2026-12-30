@@ -474,9 +474,11 @@ static uint32_t readSettingInRange(const char *component, uint32_t minValue, uin
   return value;
 }
 
-void lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t index /* 0-offset */) {
+static bool lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t index /* 0-offset */) {
   String buttonElemId = String("home.qPf") + (index + 1) + ".txt";
-  snprintf(profile.name, sizeof(profile.name), "%s", myNex.readStr(buttonElemId).c_str());
+  // Read into the candidate profile only after a complete text reply.
+  // "ERROR" itself is still a valid profile name.
+  return myNex.readStr(buttonElemId, profile.name, sizeof(profile.name));
 }
 
 void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
@@ -595,7 +597,10 @@ bool lcdFetchCurrentProfile(eepromValues_t &destination) {
   settings.activeProfile = selected;
   eepromValues_t::profile_t *profile = &settings.profiles[settings.activeProfile];
 
-  lcdFetchProfileName(*profile, settings.activeProfile);
+  if (!lcdFetchProfileName(*profile, settings.activeProfile)) {
+    readingSettings = false;
+    return false;
+  }
   lcdFetchPreinfusion(*profile);
   lcdFetchSoak(*profile);
   lcdFetchBrewProfile(*profile);

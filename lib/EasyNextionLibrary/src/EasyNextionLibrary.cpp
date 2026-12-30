@@ -3,6 +3,7 @@
  * See LICENSE in this library directory.
  */
 #include "EasyNextionLibrary.h"
+#include <string.h>
 
 namespace {
 constexpr char terminator[] = "\xFF\xFF\xFF";
@@ -192,4 +193,12 @@ uint32_t EasyNex::readNumber(String component) {
 
 String EasyNex::readStr(String component) {
   return request(component, Frame::Text) ? String(parser.text()) : String("ERROR");
+}
+
+bool EasyNex::readStr(const String &component, char *destination, size_t capacity) {
+  if (!destination || capacity == 0 || !request(component, Frame::Text)) return false;
+  const size_t length = strlen(parser.text());
+  if (length >= capacity) return false;
+  memcpy(destination, parser.text(), length + 1);
+  return true;
 }
