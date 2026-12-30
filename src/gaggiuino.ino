@@ -1397,7 +1397,13 @@ static void fillBoiler(void) {
 }
 
 static void updateStartupTimer(void) {
-  lcdSetUpTime(getTimeSinceInit() / 1000);
+  const uint32_t seconds = getTimeSinceInit() / 1000UL;
+  static uint32_t lastSentSeconds = UINT32_MAX;
+  // The Nextion uptime field uses whole seconds. Skip repeated UART writes
+  // within the same second, including when the sensor loop runs quickly.
+  if (seconds == lastSentSeconds) return;
+  lcdSetUpTime(seconds);
+  lastSentSeconds = seconds;
 }
 
 static void cpsInit(eepromValues_t &eepromValues) {

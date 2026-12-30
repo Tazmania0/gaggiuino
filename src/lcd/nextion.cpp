@@ -703,8 +703,8 @@ void lcdSetPressure(float val) {
   myNex.writeNum("pressure.val", val);
 }
 
-void lcdSetUpTime(float val) {
-  myNex.writeNum("systemUpTime", val);
+void lcdSetUpTime(uint32_t seconds) {
+  myNex.writeNum("systemUpTime", seconds);
 }
 
 void lcdSetTemperature(uint16_t val) {

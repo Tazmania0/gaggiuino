@@ -72,7 +72,7 @@ void lcdSetTemperatureDecimal(uint16_t val);
 void lcdTargetState(int val);
 void lcdSetWeight(float val);
 void lcdSetFlow(int val);
-void lcdSetUpTime(float val);
+void lcdSetUpTime(uint32_t seconds);
 void lcdSetTankWaterLvl(uint16_t val);
 
 void lcdShowDebug(int val1, int val2);
