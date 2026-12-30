@@ -43,6 +43,7 @@ private:
   Frame receive(unsigned &remaining);
   bool request(const String &component, Frame expected);
   void expireNumberRead();
+  void drainLateReply(Frame expected, uint32_t startedAt);
   void dispatch(Frame frame, bool deferTouch);
   void callTriggerFunction(uint8_t triggerId);
 
@@ -54,9 +55,10 @@ private:
   uint32_t numberRequestedAt = 0;
   uint32_t numberTimeoutMs = 0;
   uint32_t numberResult = 0;
+  uint32_t lateReplyStartedAt = 0;
+  Frame lateReply = Frame::None;
   bool numberPending = false;
   bool numberAvailable = false;
-  bool drainingLateNumber = false;
   DeferredTouch pending[touchCapacity];
   uint8_t pendingHead = 0;
   uint8_t pendingCount = 0;

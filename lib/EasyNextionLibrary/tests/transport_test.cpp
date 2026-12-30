@@ -10,6 +10,58 @@ void delay(unsigned long ms) { clockMs += ms; }
 // Stub the app's callbacks while testing the actual production receive path.
 void EasyNex::callTriggerFunction(uint8_t triggerId) { touches.push_back(triggerId); }
 
+static void checkBlockingTimeoutRecovery() {
+  HardwareSerial serial;
+  EasyNex display(serial);
+  display.begin();
+  uint32_t value = 42;
+  char text[8] = "before";
+
+  assert(!display.readNumber("old.val", value) && value == 42);
+  assert(display.numberChannelBusy());
+  assert(!display.readNumber("new.val", value));
+  assert(!display.startNumberRead("h0.val", 100));
+  assert(serial.sent == "get old.val\xFF\xFF\xFF");
+  serial.rx = {'#', 2, 'P', 4, '#', 2, 'T', 5};
+  display.NextionListen();
+  display.NextionListen();
+  assert(display.currentPageId == 4 && touches.back() == 5);
+  assert(display.numberChannelBusy());
+  serial.rx = {0x71, 8, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  display.NextionListen();
+  assert(!display.takeNumberResult(value) && !display.numberChannelBusy());
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x71, 9, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  };
+  assert(display.readNumber("new.val", value) && value == 9);
+
+  serial.onPrint = nullptr;
+  assert(!display.readStr("old.txt", text, sizeof(text)));
+  assert(!display.readStr("new.txt", text, sizeof(text)) && std::string(text) == "before");
+  assert(serial.sent == "get old.txt\xFF\xFF\xFF");
+  serial.rx = {0x71, 9, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  display.NextionListen();
+  assert(display.numberChannelBusy()); // A number cannot retire a late text reply.
+  serial.rx = {0x70, 'o', 'l', 'd', 0xFF, 0xFF, 0xFF};
+  display.NextionListen();
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {0x70, 'n', 'e', 'w', 0xFF, 0xFF, 0xFF};
+  };
+  assert(display.readStr("new.txt", text, sizeof(text)) && std::string(text) == "new");
+
+  serial.onPrint = nullptr;
+  clockMs = UINT32_MAX - 600;
+  assert(display.readNumber("missing.val") == UINT32_MAX);
+  clockMs += 250; // Cross the clock rollover with the guard still active.
+  assert(display.numberChannelBusy());
+  clockMs += 150;
+  assert(!display.numberChannelBusy());
+  assert(display.readNumber("missing.val") == UINT32_MAX && display.numberChannelBusy());
+  serial.rx = {0x88, 0xFF, 0xFF, 0xFF};
+  display.NextionListen();
+  assert(display.readyGeneration() == 1 && !display.numberChannelBusy());
+}
+
 int main() {
   using Frame = NextionFrameParser::Frame;
   HardwareSerial serial;
@@ -56,10 +108,12 @@ int main() {
     port.rx = {0x71, 0, 0, 0, 0, 0xFF, 0xFF}; // Missing terminator byte.
   };
   assert(display.readNumber("value") == UINT32_MAX);
+  clockMs += 400;
   serial.onPrint = [](HardwareSerial &port) {
     port.rx = {0x71, 1, 0, 0, 0, 0xFF, 0, 0xFF}; // Non-consecutive terminator.
   };
   assert(display.readNumber("value") == UINT32_MAX);
+  clockMs += 400;
 
   serial.onPrint = [](HardwareSerial &port) {
     port.rx = {0x70, 'A', 0xFF, 'B', 0xFF, 0xFF, 0xFF};
@@ -74,6 +128,7 @@ int main() {
     port.rx = {0x70, 'N', 'e', 'w', 0xFF, 0xFF}; // Partial text frame.
   };
   assert(!display.readStr("label.txt", name, sizeof(name)) && std::string(name) == "ERROR");
+  clockMs += 400;
   serial.onPrint = [](HardwareSerial &port) {
     port.rx = {0x70};
     for (size_t i = 0; i < NextionFrameParser::maxTextLength; ++i) port.rx.push_back('A');
@@ -89,6 +144,7 @@ int main() {
   };
   assert(display.readStr("label.txt") == "ERROR");
   assert(touches.size() == 2);
+  clockMs += 400;
 
   serial.rx.assign(256, 0xAA);
   serial.rx.insert(serial.rx.end(), {'#', 2, 'T', 4});
@@ -142,4 +198,6 @@ int main() {
   manual.NextionListen();
   manual.NextionListen();
   assert(!manual.takeNumberResult(slider) && manual.currentPageId == 4);
+
+  checkBlockingTimeoutRecovery();
 }

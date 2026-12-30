@@ -22,7 +22,8 @@ void EasyNex::begin(unsigned long baud) {
   pendingHead = pendingCount = 0;
   readyCount = 0;
   pageCount = 0;
-  numberPending = numberAvailable = drainingLateNumber = false;
+  numberPending = numberAvailable = false;
+  lateReply = Frame::None;
   currentPageId = lastCurrentPageId = 0;
   for (unsigned i = 0; i < requestDrainBudget && _serial->available(); ++i) _serial->read();
 }
@@ -66,7 +67,8 @@ void EasyNex::dispatch(Frame frame, bool deferTouch) {
     ++readyCount;
     lastCurrentPageId = currentPageId = -1;
     discardPendingTouches();
-    numberPending = numberAvailable = drainingLateNumber = false;
+    numberPending = numberAvailable = false;
+    lateReply = Frame::None;
   } else if (frame == Frame::Page) {
     cancelNumberRead();
     ++pageCount; // A reload of the same page also resets its local components.
@@ -81,16 +83,14 @@ void EasyNex::dispatch(Frame frame, bool deferTouch) {
       pending[(pendingHead + pendingCount) % touchCapacity] = {id, currentPageId};
       ++pendingCount;
     }
-  } else if (frame == Frame::Number || frame == Frame::Error) {
-    if (numberPending) {
-      numberResult = frame == Frame::Number ? parser.number() : UINT32_MAX;
-      numberAvailable = true;
-      numberPending = false;
-      drainingLateNumber = frame == Frame::Error;
-    } else if (frame == Frame::Number) {
-      // Discard the late reply before another get can claim the receive channel.
-      drainingLateNumber = false;
-    }
+  } else if (lateReply != Frame::None && frame == lateReply) {
+    // Consume only the expected reply type. Page and touch frames still run.
+    lateReply = Frame::None;
+  } else if (numberPending && (frame == Frame::Number || frame == Frame::Error)) {
+    numberResult = frame == Frame::Number ? parser.number() : UINT32_MAX;
+    numberAvailable = true;
+    numberPending = false;
+    if (frame == Frame::Error) drainLateReply(Frame::Number, numberRequestedAt);
   }
 }
 
@@ -144,6 +144,9 @@ bool EasyNex::request(const String &component, Frame expected) {
     // A reply from the new session cannot complete the interrupted request.
     if (frame == Frame::Ready) return false;
   }
+  // A blocking get has already waited its full timeout. Leave one more
+  // reply window for its untagged response, without blocking the caller.
+  drainLateReply(expected, millis());
   return false;
 }
 
@@ -162,15 +165,22 @@ void EasyNex::expireNumberRead() {
     numberPending = false;
     numberAvailable = true;
     numberResult = UINT32_MAX;
-    drainingLateNumber = true;
+    drainLateReply(Frame::Number, numberRequestedAt);
   }
-  // Keep the remaining part of the normal get timeout clear for a late reply.
-  if (drainingLateNumber && elapsed >= replyTimeoutMs) drainingLateNumber = false;
+  if (lateReply != Frame::None &&
+      static_cast<uint32_t>(millis()) - lateReplyStartedAt >= replyTimeoutMs) {
+    lateReply = Frame::None;
+  }
+}
+
+void EasyNex::drainLateReply(Frame expected, uint32_t startedAt) {
+  lateReply = expected;
+  lateReplyStartedAt = startedAt;
 }
 
 bool EasyNex::numberChannelBusy() {
   expireNumberRead();
-  return numberPending || drainingLateNumber;
+  return numberPending || lateReply != Frame::None;
 }
 
 bool EasyNex::takeNumberResult(uint32_t &value) {
@@ -182,7 +192,7 @@ bool EasyNex::takeNumberResult(uint32_t &value) {
 }
 
 void EasyNex::cancelNumberRead() {
-  if (numberPending) drainingLateNumber = true;
+  if (numberPending) drainLateReply(Frame::Number, numberRequestedAt);
   numberPending = false;
   numberAvailable = false;
 }
