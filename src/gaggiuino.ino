@@ -48,7 +48,8 @@ SmithPredictor heaterControl(&pidInput,&pidOutput,&pidSetpoint, 0,0,0,(QuickPID:
 #endif
 
 // A sensor or fill fault requires a restart so an active switch cannot resume a shot.
-static bool controlFault = false;
+static const char *controlFaultMessage = nullptr;
+static bool thermocoupleReady = false;
 static bool pageRefreshPending = false;
 static bool modeRefreshPending = false;
 static bool defaultsRestartPending = false;
@@ -114,7 +115,7 @@ static void setHeaterPwm(uint16_t on, uint16_t off) {
 #endif
 
 static void latchControlFault(const char *message) {
-  controlFault = true;
+  controlFaultMessage = message;
   brewActive = false;
   setPumpOff();
   closeValve();
@@ -127,7 +128,6 @@ static void latchControlFault(const char *message) {
 #else
   setBoilerOff();
 #endif
-  lcdShowPopup(message);
 }
 
 void setup(void) {
@@ -189,6 +189,7 @@ void setup(void) {
   LOG_INFO("CPS Init");
 
   thermocoupleInit();
+  const uint32_t thermocoupleStartedAt = millis();
   LOG_INFO("Thermocouple Init");
 
   lcdUploadCfg(runningCfg);
@@ -212,6 +213,12 @@ void setup(void) {
   // Change LED colour on setup exit.
   led.setColor(9u, 0u, 9u); // 64171
 
+  // Give the converter a full first conversion before validating its reading.
+  constexpr uint32_t firstConversionMs = 250;
+  const uint32_t conversionElapsed = millis() - thermocoupleStartedAt;
+  if (conversionElapsed < firstConversionMs) delay(firstConversionMs - conversionElapsed);
+  thermocoupleReady = true;
+
 #ifdef HAVE_PID
   // EEPROM has been loaded above, so initialise the PI controller and boiler model
   // together before the PID timer can execute its first control cycle.
@@ -230,7 +237,7 @@ void setup(void) {
 
   */
 //init pid timer
-  if (!controlFault) PidTimer();
+  if (!controlFaultMessage) PidTimer();
   // Report a failed EEPROM integrity check only after its replacement values are visible.
   if (defaultData)
   {
@@ -249,17 +256,20 @@ void setup(void) {
 
 //Main loop where all the logic is continuously run
 void loop(void) {  
-  if (controlFault) {
+  if (controlFaultMessage) {
     watchdogReload();
+    // Keep diagnostics alive without running any control or settings handlers.
+    if (lcdServiceControlFault(controlFaultMessage)) updateFaultTemperature();
+    updateStartupTimer();
     return;
   }
   sensorReadSteamSwitch();
   lcdListen();
   sensorsRead();
-  if (controlFault) return;
+  if (controlFaultMessage) return;
   serviceSettingsReads();
   fillBoiler();
-  if (controlFault) return;
+  if (controlFaultMessage) return;
   // Upload authoritative settings only while idle. An active shot keeps its
   // controller configuration even if the display reboots.
   if (systemState.startupInitFinished && lcdNeedsRestore() && !configurationActionBusy()) {
@@ -311,9 +321,9 @@ static void sensorsRead(void) {
   sensorReadSwitches();
   espCommsReadData();
   sensorsReadTemperature();
-  if (controlFault) return;
+  if (controlFaultMessage) return;
   sensorsReadPressure();
-  if (controlFault) return;
+  if (controlFaultMessage) return;
   sensorsReadWeight();
   calculateWeightAndFlow();
   updateStartupTimer();
@@ -360,6 +370,8 @@ static void sensorReadSwitches(void) {
 static void sensorsReadTemperature(void) {
   static bool sampled = false;
   if (!sampled || millis() - thermoTimer > GET_KTYPE_READ_EVERY) {
+    thermoTimer = millis();
+    sampled = true;
     #ifndef DEBUG_MODE
     const float raw = thermocoupleRead();
     if (!validTemperatureEncoding(raw)) {
@@ -368,6 +380,7 @@ static void sensorsReadTemperature(void) {
     }
     // Keep the absolute cutoff independent of the configured temperature offset.
     if (raw >= SafetyTemperature) {
+      LOG_ERROR("Thermocouple over temperature: %u C before offset", static_cast<unsigned>(raw));
       latchControlFault("COOLDOWN");
       return;
     }
@@ -381,9 +394,23 @@ static void sensorsReadTemperature(void) {
     #endif
     currentState.smootedTemperature=smoothTemperture.updateEstimate(currentState.temperature);
     currentState.temperature=currentState.smootedTemperature;
-    thermoTimer = millis();
-    sampled = true;
   }
+}
+
+static void updateFaultTemperature(void) {
+  constexpr uint32_t faultSampleIntervalMs = 250;
+  const uint32_t now = millis();
+  if (!thermocoupleReady || now - thermoTimer < faultSampleIntervalMs) return;
+  thermoTimer = now;
+
+  // Read only for the display. Leave the control measurements and fault latch untouched.
+  const float raw = thermocoupleRead();
+  if (!validTemperatureEncoding(raw)) return;
+  const float temperature = raw - runningCfg.offsetTemp;
+  if (temperature <= 0.0f || temperature > UINT16_MAX) return;
+  const auto degrees = static_cast<uint16_t>(temperature);
+  lcdSetTemperature(degrees);
+  lcdSetTemperatureDecimal(static_cast<uint16_t>((temperature - degrees) * 10.f));
 }
 
 static void sensorsReadWeight(void) {
@@ -1431,12 +1458,12 @@ static inline void sysHealthCheck(float pressureThreshold) {
           lcdRefresh();
           lcdListen();
           sensorsRead();
-          if (controlFault) return;
+          if (controlFaultMessage) return;
           justDoCoffee(runningCfg, currentState, brewActive);
           break;
         default:
           sensorsRead();
-          if (controlFault) return;
+          if (controlFaultMessage) return;
           lcdShowPopup("Releasing pressure!");
           setPumpOff();
           #ifdef HAVE_PID
@@ -1566,13 +1593,7 @@ static void fillBoiler(void) {
 }
 
 static void updateStartupTimer(void) {
-  const uint32_t seconds = getTimeSinceInit() / 1000UL;
-  static uint32_t lastSentSeconds = UINT32_MAX;
-  // The Nextion uptime field uses whole seconds. Skip repeated UART writes
-  // within the same second, including when the sensor loop runs quickly.
-  if (seconds == lastSentSeconds) return;
-  lcdSetUpTime(seconds);
-  lastSentSeconds = seconds;
+  lcdSetUpTime(getTimeSinceInit() / 1000UL);
 }
 
 static void cpsInit(eepromValues_t &eepromValues) {

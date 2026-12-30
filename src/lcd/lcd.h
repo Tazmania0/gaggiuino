@@ -39,6 +39,7 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues);
 void lcdUploadCfg(eepromValues_t &eepromCurrentValues);
 void uploadPageCfg(eepromValues_t &eepromCurrentValues, SystemState &sys);
 void lcdListen(void);
+bool lcdServiceControlFault(const char *message);
 bool lcdNeedsRestore();
 bool lcdRestoreAfterReset(eepromValues_t &runningSettings);
 void lcdWakeUp(void);

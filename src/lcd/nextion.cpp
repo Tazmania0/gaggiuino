@@ -177,6 +177,44 @@ void lcdListen(void) {
   }
 }
 
+bool lcdServiceControlFault(const char *message) {
+  static bool notified = false;
+  static uint32_t notifiedGeneration = 0;
+  static uint32_t popupPageGeneration = 0;
+  if (!notified) {
+    lcdCancelSettingsRead();
+    myNex.cancelNumberRead();
+    ledPreview = LedPreviewRead{};
+  }
+
+  // Process transport frames during the fault, but never execute any
+  // queued HMI actions until the controller is restarted.
+  myNex.discardPendingTouches();
+  myNex.NextionListen();
+  touchHead = touchCount = 0;
+  touchQueueOverflow = false;
+  lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
+
+  const uint32_t generation = myNex.readyGeneration();
+  // After a display restart, let Home load before showing the fault again.
+  // Keep the popup's normal return behavior so Home can still show uptime.
+  if (myNex.currentPageId < 0) return false;
+  if (!notified || notifiedGeneration != generation) {
+    myNex.writeNum("timerState", 0);
+    myNex.writeStr("popupMSG.t0.txt", message);
+    myNex.writeStr("page popupMSG");
+    popupPageGeneration = myNex.pageGeneration();
+    notifiedGeneration = generation;
+    notified = true;
+    return false;
+  }
+  // The popup sends no page notification. Wait for the next page before
+  // writing the page-local temperature decimal component.
+  if (myNex.pageGeneration() == popupPageGeneration) return false;
+  return lcdCurrentPageId == NextionPage::Home || lcdCurrentPageId == NextionPage::BrewManual ||
+         lcdCurrentPageId == NextionPage::BrewGraph;
+}
+
 bool lcdNeedsRestore() {
   return myNex.readyGeneration() != restoredGeneration;
 }
@@ -1080,7 +1118,14 @@ void lcdSetPressure(float val) {
 }
 
 void lcdSetUpTime(uint32_t seconds) {
+  static uint32_t lastSentSeconds = UINT32_MAX;
+  static uint32_t lastGeneration = 0;
+  const uint32_t generation = myNex.readyGeneration();
+  // The display uses whole seconds. Resend even the same second after a reset.
+  if (seconds == lastSentSeconds && generation == lastGeneration) return;
   myNex.writeNum("systemUpTime", seconds);
+  lastSentSeconds = seconds;
+  lastGeneration = generation;
 }
 
 void lcdSetTemperature(uint16_t val) {
