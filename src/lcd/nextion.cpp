@@ -507,6 +507,12 @@ static float readProfileFlow(const char *component) {
   return readSettingInRange(component, 0, 130) / 10.f;
 }
 
+static float readProfileWeight(const char *component) {
+  // XFloat replies encode signed tenths of a gram. Reject negative
+  // values before scaling so they cannot become unreachable thresholds.
+  return readSettingInRange(component, 0, INT32_MAX) / 10.f;
+}
+
 static uint16_t readProfileDuration(const char *component) {
   // The display sends signed 32-bit values; the profile stores seconds in 16 bits.
   return static_cast<uint16_t>(readSettingInRange(component, 0, UINT16_MAX));
@@ -541,9 +547,10 @@ void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
     profile.preinfusionFlowVol = readProfileFlow("pi.piFlow.val");
     profile.preinfusionFlowPressureTarget = readProfilePressure("pi.piBar.val");
   }
-  profile.preinfusionFilled = readSetting("pi.piPumped.val")*10.f;
-  profile.preinfusionPressureAbove = readSetting("piRPressure");
-  profile.preinfusionWeightAbove = readSetting("pi.piAbove.val") / 10.f;
+  // Filled(ml) uses 10 mL per wire count. Zero leaves the fill stop disabled.
+  profile.preinfusionFilled = readSettingInRange("pi.piPumped.val", 0, INT32_MAX) * 10.f;
+  profile.preinfusionPressureAbove = readSettingInRange("piRPressure", 0, 1);
+  profile.preinfusionWeightAbove = readProfileWeight("pi.piAbove.val");
 }
 
 void lcdFetchSoak(eepromValues_t::profile_t &profile) {
@@ -559,7 +566,7 @@ void lcdFetchSoak(eepromValues_t::profile_t &profile) {
   profile.soakKeepFlow = readProfileFlow("sk.skFlow.val");
   profile.soakBelowPressure = readProfilePressure("sk.skBelow.val");
   profile.soakAbovePressure = readProfilePressure("sk.skAbv.val");
-  profile.soakAboveWeight = readSetting("sk.skWAbv.val") / 10.f;
+  profile.soakAboveWeight = readProfileWeight("sk.skWAbv.val");
   // PI -> PF
   profile.preinfusionRamp = readProfileDuration("sk.skRamp.val");
   profile.preinfusionRampSlope = readProfileCurve("skCrv");
@@ -615,10 +622,8 @@ void lcdFetchDoseSettings(eepromValues_t::profile_t &profile) {
   #else
   profile.stopOnWeightState = CHECK_BIT_VAL(readSetting("flags"), NextionFlags::stopOnWeightState);
   #endif
-  // XFloat replies encode signed tenths of a gram. Reject negative entries
-  // before scaling so they cannot become unreachable stop-on-weight targets.
-  profile.shotDose = readSettingInRange("dS.numDose.val", 0, INT32_MAX) / 10.f;
-  profile.shotStopOnCustomWeight = readSettingInRange("dS.numDoseForced.val", 0, INT32_MAX) / 10.f;
+  profile.shotDose = readProfileWeight("dS.numDose.val");
+  profile.shotStopOnCustomWeight = readProfileWeight("dS.numDoseForced.val");
   // Zero is the unset preset. The four ratio buttons send 1 through 4.
   profile.shotPreset = static_cast<uint16_t>(readSettingInRange("shotPreset", 0, 4));
 }
