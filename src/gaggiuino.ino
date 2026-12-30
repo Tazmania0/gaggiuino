@@ -852,8 +852,12 @@ void lcdBrewGraphScalesTareTrigger(void) {
 }
 
 void lcdRefreshElementsTrigger(void) {
-
+  if (runningCfg.activeProfile >= MAX_PROFILES) return;
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
+  // A quick profile switch updates the running selection. Use that slot's
+  // stored values when loading the other type, even if EEPROM last saved a
+  // different selection.
+  eepromCurrentValues.activeProfile = runningCfg.activeProfile;
 
   switch (lcdCurrentPageId) {
     case NextionPage::BrewPreinfusion:
