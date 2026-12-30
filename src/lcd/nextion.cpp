@@ -990,14 +990,44 @@ void lcdWriteVolumeError(uint8_t error)
   }
 }
 #endif
-void trigger1(void) { queueTouch(lcdSaveSettingsTrigger); }
+void trigger1(void) {
+  // Only these pages emit the settings Save trigger. In particular, a
+  // stray trigger on another page must not write an unchanged settings copy.
+  switch (static_cast<NextionPage>(myNex.currentPageId)) {
+    case NextionPage::BrewPreinfusion:
+    case NextionPage::BrewSoak:
+    case NextionPage::BrewProfiling:
+    case NextionPage::BrewTransitionProfile:
+    case NextionPage::BrewMore:
+    case NextionPage::ShotSettings:
+    case NextionPage::SettingsBoiler:
+    case NextionPage::SettingsSystem:
+    case NextionPage::Led:
+      queueTouch(lcdSaveSettingsTrigger);
+      break;
+    default:
+      break;
+  }
+}
 void trigger2(void) { queueTouch(lcdScalesTareTrigger); }
 void trigger3(void) { queueTouch(lcdHomeScreenScalesTrigger); }
 void trigger4(void) { queueTouch(lcdBrewGraphScalesTareTrigger); }
-void trigger6(void) { queueTouch(lcdRefreshElementsTrigger); }
+void trigger6(void) {
+  // A profile type toggle can only originate on one of the three type pages.
+  const auto page = static_cast<NextionPage>(myNex.currentPageId);
+  if (page == NextionPage::BrewPreinfusion || page == NextionPage::BrewProfiling ||
+      page == NextionPage::BrewTransitionProfile) {
+    queueTouch(lcdRefreshElementsTrigger);
+  }
+}
 void trigger7(void) { queueTouch(lcdQuickProfileSwitch); }
 void trigger8(void) { queueTouch(lcdSaveProfileTrigger); }
-void trigger9(void) { queueTouch(lcdResetSettingsTrigger); }
+void trigger9(void) {
+  // The factory reset button exists only on the system settings page.
+  if (myNex.currentPageId == static_cast<int>(NextionPage::SettingsSystem)) {
+    queueTouch(lcdResetSettingsTrigger);
+  }
+}
 void trigger10(void) { queueTouch(lcdLoadDefaultProfileTrigger); }
 #ifdef PREDICTIVE_POWER
 void trigger11(void) { queueTouch(lcdSaveFlowDataTrigger); }
