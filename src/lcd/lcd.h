@@ -58,6 +58,8 @@ void lcdShowZeroCrossRate();
 int lcdGetSelectedOperationalMode(void);
 // Manual slider value in tenths of a milliliter per second, or -1 if invalid.
 int lcdGetManualFlowVol(void);
+void lcdCancelManualFlowRead();
+bool lcdNumberReadBusy();
 int lcdGetDescaleCycle(void);
 
 void lcdSetDescaleCycle(int cycle);

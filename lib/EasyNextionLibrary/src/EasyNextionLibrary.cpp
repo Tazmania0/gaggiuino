@@ -20,6 +20,7 @@ void EasyNex::begin(unsigned long baud) {
   parser.reset();
   pendingHead = pendingCount = 0;
   readyCount = 0;
+  numberPending = numberAvailable = drainingLateNumber = false;
   currentPageId = lastCurrentPageId = 0;
   for (unsigned i = 0; i < requestDrainBudget && _serial->available(); ++i) _serial->read();
 }
@@ -63,7 +64,9 @@ void EasyNex::dispatch(Frame frame, bool deferTouch) {
     ++readyCount;
     lastCurrentPageId = currentPageId = -1;
     discardPendingTouches();
+    numberPending = numberAvailable = drainingLateNumber = false;
   } else if (frame == Frame::Page) {
+    if (currentPageId != static_cast<int>(parser.number())) cancelNumberRead();
     lastCurrentPageId = currentPageId;
     currentPageId = parser.number();
   } else if (frame == Frame::Trigger) {
@@ -75,10 +78,21 @@ void EasyNex::dispatch(Frame frame, bool deferTouch) {
       pending[(pendingHead + pendingCount) % touchCapacity] = {id, currentPageId};
       ++pendingCount;
     }
+  } else if (frame == Frame::Number || frame == Frame::Error) {
+    if (numberPending) {
+      numberResult = frame == Frame::Number ? parser.number() : UINT32_MAX;
+      numberAvailable = true;
+      numberPending = false;
+      drainingLateNumber = frame == Frame::Error;
+    } else if (frame == Frame::Number) {
+      // Discard the late reply before another get can claim the receive channel.
+      drainingLateNumber = false;
+    }
   }
 }
 
 void EasyNex::NextionListen() {
+  expireNumberRead();
   if (pendingCount != 0) {
     const DeferredTouch event = pending[pendingHead];
     pendingHead = (pendingHead + 1) % touchCapacity;
@@ -96,10 +110,15 @@ void EasyNex::NextionListen() {
       dispatch(frame, false);
       return;
     }
+    // The deadline still applies if parsing a burst takes us past it.
+    expireNumberRead();
+    dispatch(frame, false);
   }
 }
 
 bool EasyNex::request(const String &component, Frame expected) {
+  // Nextion get replies carry no request ID. Never overlap two requests.
+  if (numberChannelBusy()) return false;
   unsigned remaining = requestDrainBudget;
   while (remaining != 0) {
     const Frame frame = receive(remaining);
@@ -123,6 +142,46 @@ bool EasyNex::request(const String &component, Frame expected) {
     if (frame == Frame::Ready) return false;
   }
   return false;
+}
+
+bool EasyNex::startNumberRead(const char *component, uint32_t timeoutMs) {
+  if (numberChannelBusy() || numberAvailable || parser.partial() || _serial->available()) return false;
+  numberRequestedAt = millis();
+  numberTimeoutMs = timeoutMs;
+  numberPending = true;
+  writeStr(String("get ") + component);
+  return true;
+}
+
+void EasyNex::expireNumberRead() {
+  const uint32_t elapsed = static_cast<uint32_t>(millis()) - numberRequestedAt;
+  if (numberPending && elapsed >= numberTimeoutMs) {
+    numberPending = false;
+    numberAvailable = true;
+    numberResult = UINT32_MAX;
+    drainingLateNumber = true;
+  }
+  // Keep the remaining part of the normal get timeout clear for a late reply.
+  if (drainingLateNumber && elapsed >= replyTimeoutMs) drainingLateNumber = false;
+}
+
+bool EasyNex::numberChannelBusy() {
+  expireNumberRead();
+  return numberPending || drainingLateNumber;
+}
+
+bool EasyNex::takeNumberResult(uint32_t &value) {
+  expireNumberRead();
+  if (!numberAvailable) return false;
+  value = numberResult;
+  numberAvailable = false;
+  return true;
+}
+
+void EasyNex::cancelNumberRead() {
+  if (numberPending) drainingLateNumber = true;
+  numberPending = false;
+  numberAvailable = false;
 }
 
 uint32_t EasyNex::readNumber(String component) {

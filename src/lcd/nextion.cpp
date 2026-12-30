@@ -26,6 +26,14 @@ uint8_t touchCount = 0;
 bool touchQueueOverflow = false;
 uint32_t restoredGeneration = 0;
 
+struct ManualFlowSample {
+  int value = -1;
+  uint32_t requestedAt = 0;
+  uint32_t sampleAt = 0;
+  bool requested = false;
+};
+ManualFlowSample manualFlow;
+
 void queueTouch(TouchHandler handler) {
   // Keep the controller action outside the library callback. EasyNextion
   // also defers any touch it receives while waiting for a get reply.
@@ -754,13 +762,39 @@ bool lcdGetTransitionFlowState(void) {
 int lcdGetManualFlowVol(void) {
   // bM.h0 is page-local. Another page can have a different slider named h0.
   constexpr int manualPage = static_cast<int>(NextionPage::BrewManual);
-  if (lcdNeedsRestore() || myNex.currentPageId != manualPage) return -1;
-  const uint32_t flow = myNex.readNumber("h0.val");
-  // The installed slider ranges from 0 to 130. Reject out-of-range values
-  // instead of clamping them to maximum pump demand.
+  if (lcdNeedsRestore() || myNex.currentPageId != manualPage) {
+    lcdCancelManualFlowRead();
+    return -1;
+  }
+
+  constexpr uint32_t pollIntervalMs = 50;
+  constexpr uint32_t replyTimeoutMs = 100;
+  constexpr uint32_t maxSampleAgeMs = 150;
   constexpr uint32_t maxSliderValue = 130;
-  if (myNex.currentPageId != manualPage || flow > maxSliderValue) return -1;
-  return static_cast<int>(flow);
+  const uint32_t now = millis();
+  uint32_t flow;
+  if (myNex.takeNumberResult(flow)) {
+    // Both timeouts and out-of-range replies invalidate the cached demand.
+    manualFlow.value = flow <= maxSliderValue ? static_cast<int>(flow) : -1;
+    manualFlow.sampleAt = manualFlow.requestedAt;
+  }
+  // The loop listener collects the reply. Pump control never waits for it.
+  if (!manualFlow.requested || now - manualFlow.requestedAt >= pollIntervalMs) {
+    if (myNex.startNumberRead("h0.val", replyTimeoutMs)) {
+      manualFlow.requested = true;
+      manualFlow.requestedAt = now;
+    }
+  }
+  return now - manualFlow.sampleAt < maxSampleAgeMs ? manualFlow.value : -1;
+}
+
+void lcdCancelManualFlowRead() {
+  myNex.cancelNumberRead();
+  manualFlow = ManualFlowSample{};
+}
+
+bool lcdNumberReadBusy() {
+  return myNex.numberChannelBusy();
 }
 
 void lcdUpdateHomeScreenScalesEnabled(bool &enabled) {

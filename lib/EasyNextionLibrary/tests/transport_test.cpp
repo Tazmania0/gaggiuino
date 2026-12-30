@@ -102,4 +102,34 @@ int main() {
     frame = parser.consume(byte);
   }
   assert(frame == Frame::Other);
+
+  HardwareSerial manualSerial;
+  EasyNex manual(manualSerial);
+  manual.begin();
+  uint32_t slider = 0;
+  assert(manual.startNumberRead("h0.val", 100));
+  assert(manualSerial.sent == "get h0.val\xFF\xFF\xFF");
+  assert(!manual.takeNumberResult(slider));
+  assert(manual.readNumber("pId") == UINT32_MAX);
+  assert(manualSerial.sent == "get h0.val\xFF\xFF\xFF");
+  manualSerial.rx = {0x71, 130, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  manual.NextionListen();
+  assert(manual.takeNumberResult(slider) && slider == 130);
+
+  assert(manual.startNumberRead("h0.val", 100));
+  clockMs += 100;
+  assert(manual.takeNumberResult(slider) && slider == UINT32_MAX);
+  assert(!manual.startNumberRead("h0.val", 100));
+  manualSerial.rx = {0x71, 90, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  manual.NextionListen();
+  assert(!manual.takeNumberResult(slider));
+  assert(manual.startNumberRead("h0.val", 100));
+  manual.cancelNumberRead();
+  assert(!manual.startNumberRead("h0.val", 100));
+  clockMs += 400;
+  assert(manual.startNumberRead("h0.val", 100));
+  manualSerial.rx = {'#', 2, 'P', 4, 0x71, 90, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  manual.NextionListen();
+  manual.NextionListen();
+  assert(!manual.takeNumberResult(slider) && manual.currentPageId == 4);
 }

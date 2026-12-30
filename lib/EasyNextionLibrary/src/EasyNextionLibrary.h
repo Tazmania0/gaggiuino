@@ -15,6 +15,10 @@ public:
   void writeStr(String command, String text = "cmd");
   void NextionListen();
   uint32_t readNumber(String component);
+  bool startNumberRead(const char *component, uint32_t timeoutMs);
+  bool takeNumberResult(uint32_t &value);
+  void cancelNumberRead();
+  bool numberChannelBusy();
   String readStr(String component);
   int readByte();
   uint32_t readyGeneration() const { return readyCount; }
@@ -33,6 +37,7 @@ private:
 
   Frame receive(unsigned &remaining);
   bool request(const String &component, Frame expected);
+  void expireNumberRead();
   void dispatch(Frame frame, bool deferTouch);
   void callTriggerFunction(uint8_t triggerId);
 
@@ -40,6 +45,12 @@ private:
   NextionFrameParser parser;
   uint32_t lastByteAt = 0;
   uint32_t readyCount = 0;
+  uint32_t numberRequestedAt = 0;
+  uint32_t numberTimeoutMs = 0;
+  uint32_t numberResult = 0;
+  bool numberPending = false;
+  bool numberAvailable = false;
+  bool drainingLateNumber = false;
   DeferredTouch pending[touchCapacity];
   uint8_t pendingHead = 0;
   uint8_t pendingCount = 0;

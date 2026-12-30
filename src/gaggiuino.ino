@@ -506,6 +506,10 @@ static void refreshRunningPageSettings(NextionPage page) {
 static void pageValuesRefresh() {
   // Ignore display defaults until the controller has restored this session.
   if (lcdNeedsRestore()) return;
+  if (lcdNumberReadBusy()) {
+    pageRefreshPending = true;
+    return;
+  }
   // Keep the operating mode and profile phases stable until the running
   // operation has stopped. At startup this also builds the initial profile.
   if (systemState.startupInitFinished && machineOperationInProgress()) {
@@ -542,6 +546,12 @@ static void pageValuesRefresh() {
 //#############################################################################################
 static void modeSelect(void) {
   if (!systemState.startupInitFinished) return;
+
+  if (!brewActive || currentState.steamSwitchState ||
+      selectedOperationalMode != OPERATION_MODES::OPMODE_manual) {
+    // A reply from the previous manual brew must not carry into the next one.
+    lcdCancelManualFlowRead();
+  }
 
   if (currentState.steamSwitchState) {
     nonBrewModeActive = true;
@@ -1142,9 +1152,9 @@ static void profiling(void) {
 }
 
 static void manualFlowControl(void) {
-  const int flowTenths = brewActive ? lcdGetManualFlowVol() : -1;
-  // The physical switch may have been released while waiting for the HMI.
+  // Check the physical switch before using any cached display command.
   if (brewActive && !brewState()) brewActive = false;
+  const int flowTenths = brewActive ? lcdGetManualFlowVol() : -1;
 
   if (brewActive && flowTenths >= 0) {
     openValve();
