@@ -534,8 +534,8 @@ static bool lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t inde
 }
 
 void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
-  profile.preinfusionState = readSetting("piState");
-  profile.preinfusionFlowState = lcdGetPreinfusionFlowState();
+  profile.preinfusionState = readSettingInRange("piState", 0, 1);
+  if (!lcdGetPreinfusionFlowState(profile.preinfusionFlowState)) return;
 
   if(profile.preinfusionFlowState == 0) {
     profile.preinfusionSec = readProfileDuration("pi.piTime.val");
@@ -555,7 +555,7 @@ void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
 
 void lcdFetchSoak(eepromValues_t::profile_t &profile) {
   // SOAK
-  profile.soakState = readSetting("skState");
+  profile.soakState = readSettingInRange("skState", 0, 1);
 
   if(profile.preinfusionFlowState == 0)
     profile.soakTimePressure = readProfileDuration("sk.skTime.val");
@@ -574,8 +574,8 @@ void lcdFetchSoak(eepromValues_t::profile_t &profile) {
 
 void lcdFetchBrewProfile(eepromValues_t::profile_t &profile) {
   // PROFILING
-  profile.profilingState = readSetting("ppState");
-  profile.mfProfileState = lcdGetProfileFlowState();
+  profile.profilingState = readSettingInRange("ppState", 0, 1);
+  if (!lcdGetProfileFlowState(profile.mfProfileState)) return;
 
   if(profile.mfProfileState == 0) {
     profile.mpProfilingStart = readProfilePressure("pf.pStart.val");
@@ -593,8 +593,8 @@ void lcdFetchBrewProfile(eepromValues_t::profile_t &profile) {
 }
 
 void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
-  profile.tpState = readSetting("paState");
-  profile.tpType = lcdGetTransitionFlowState();
+  profile.tpState = readSettingInRange("paState", 0, 1);
+  if (!lcdGetTransitionFlowState(profile.tpType)) return;
 
   if(profile.tpType == 0) {
     profile.tpProfilingStart = readProfilePressure("tp.tStart.val");
@@ -807,16 +807,35 @@ int lcdGetSelectedProfile(void) {
   return readingSettings || lcdNeedsRestore() ? -1 : readSelectedProfile();
 }
 
-bool lcdGetPreinfusionFlowState(void) {
-  return readingSettings ? readSetting("piFlowState") != 0 : myNex.readNumber("piFlowState") == 1;
+static bool readProfileType(const char *component, NextionPage page, bool &flow) {
+  // A standalone toggle refresh writes fields on the current page. Full
+  // settings transactions can read these global variables from any page.
+  const bool refresh = !readingSettings;
+  const uint32_t pageGeneration = myNex.pageGeneration();
+  if (refresh && (lcdNeedsRestore() || myNex.currentPageId != static_cast<int>(page))) return false;
+
+  uint32_t value;
+  if (!tryReadSetting(component, value)) return false;
+  // The dual-state buttons send 0 or 1. Keep failures distinct from pressure (0).
+  if (value > 1 || lcdNeedsRestore()) {
+    if (readingSettings) settingsReadFailed = true;
+    return false;
+  }
+  if (refresh && myNex.pageGeneration() != pageGeneration) return false;
+  flow = value == 1;
+  return true;
 }
 
-bool lcdGetProfileFlowState(void) {
-  return readingSettings ? readSetting("ppType") != 0 : myNex.readNumber("ppType") == 1;
+bool lcdGetPreinfusionFlowState(bool &flow) {
+  return readProfileType("piFlowState", NextionPage::BrewPreinfusion, flow);
 }
 
-bool lcdGetTransitionFlowState(void) {
-  return readingSettings ? readSetting("paType") != 0 : myNex.readNumber("paType") == 1;
+bool lcdGetProfileFlowState(bool &flow) {
+  return readProfileType("ppType", NextionPage::BrewProfiling, flow);
+}
+
+bool lcdGetTransitionFlowState(bool &flow) {
+  return readProfileType("paType", NextionPage::BrewTransitionProfile, flow);
 }
 
 int lcdGetManualFlowVol(void) {

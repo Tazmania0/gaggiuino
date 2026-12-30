@@ -882,19 +882,20 @@ void lcdRefreshElementsTrigger(void) {
   // different selection.
   eepromCurrentValues.activeProfile = runningCfg.activeProfile;
 
+  // Skip the upload if the selected type could not be read from this page.
+  auto &profile = ACTIVE_PROFILE(eepromCurrentValues);
   switch (lcdCurrentPageId) {
     case NextionPage::BrewPreinfusion:
-      ACTIVE_PROFILE(eepromCurrentValues).preinfusionFlowState = lcdGetPreinfusionFlowState();
+      if (!lcdGetPreinfusionFlowState(profile.preinfusionFlowState)) return;
       break;
     case NextionPage::BrewProfiling:
-      ACTIVE_PROFILE(eepromCurrentValues).mfProfileState = lcdGetProfileFlowState();
+      if (!lcdGetProfileFlowState(profile.mfProfileState)) return;
       break;
     case NextionPage::BrewTransitionProfile:
-      ACTIVE_PROFILE(eepromCurrentValues).tpType = lcdGetTransitionFlowState();
+      if (!lcdGetTransitionFlowState(profile.tpType)) return;
       break;
     default:
-      lcdShowPopup("Nope!");
-      break;
+      return;
   }
 
   // Make the necessary changes

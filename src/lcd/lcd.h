@@ -47,9 +47,10 @@ bool lcdFetchCurrentProfile(eepromValues_t & settings);
 void lcdFetchLed(eepromValues_t & settings);
 bool lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile);
 int lcdGetSelectedProfile(void);
-bool lcdGetPreinfusionFlowState(void);
-bool lcdGetProfileFlowState(void);
-bool lcdGetTransitionFlowState(void);
+// Return false without changing flow when the type reply is invalid or stale.
+bool lcdGetPreinfusionFlowState(bool &flow);
+bool lcdGetProfileFlowState(bool &flow);
+bool lcdGetTransitionFlowState(bool &flow);
 // Refresh from Home when available and keep the last valid value on read failure.
 void lcdUpdateHomeScreenScalesEnabled(bool &enabled);
 #ifdef ZERO_CROSS_LCD_DIAGNOSTIC
