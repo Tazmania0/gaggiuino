@@ -997,6 +997,8 @@ void addSoakPhase() {
 void addMainExtractionPhasesAndRamp() {
   int rampPhaseIndex = -1;
 
+  // Stored durations are in seconds. Use a wide type for milliseconds so
+  // holds and ramps above 65 seconds cannot wrap to a shorter phase.
   if (ACTIVE_PROFILE(runningCfg).profilingState) {
     if (ACTIVE_PROFILE(runningCfg).tpState) {
       // ----------------- Transition Profile ----------------- //
@@ -1005,10 +1007,10 @@ void addMainExtractionPhasesAndRamp() {
         /* ------------------------------------------ */
         float fpStart = ACTIVE_PROFILE(runningCfg).tfProfileStart;
         float fpEnd = ACTIVE_PROFILE(runningCfg).tfProfileEnd;
-        uint16_t fpHold = ACTIVE_PROFILE(runningCfg).tfProfileHold * 1000;
+        const long fpHold = ACTIVE_PROFILE(runningCfg).tfProfileHold * 1000L;
         float holdLimit = ACTIVE_PROFILE(runningCfg).tfProfileHoldLimit > 0.f ? ACTIVE_PROFILE(runningCfg).tfProfileHoldLimit : -1;
         TransitionCurve curve = (TransitionCurve)ACTIVE_PROFILE(runningCfg).tfProfileSlopeShape;
-        uint16_t curveTime = ACTIVE_PROFILE(runningCfg).tfProfileSlope * 1000;
+        const long curveTime = ACTIVE_PROFILE(runningCfg).tfProfileSlope * 1000L;
         /* ------------------------------------------ */
 
         if (fpStart > 0.f && fpHold > 0) {
@@ -1023,10 +1025,10 @@ void addMainExtractionPhasesAndRamp() {
         /* ------------------------------------------ */
         float ppStart = ACTIVE_PROFILE(runningCfg).tpProfilingStart;
         float ppEnd = ACTIVE_PROFILE(runningCfg).tpProfilingFinish;
-        uint16_t ppHold = ACTIVE_PROFILE(runningCfg).tpProfilingHold * 1000;
+        const long ppHold = ACTIVE_PROFILE(runningCfg).tpProfilingHold * 1000L;
         float holdLimit = ACTIVE_PROFILE(runningCfg).tpProfilingHoldLimit > 0.f ? ACTIVE_PROFILE(runningCfg).tpProfilingHoldLimit : -1;
         TransitionCurve curve = (TransitionCurve)ACTIVE_PROFILE(runningCfg).tpProfilingSlopeShape;
-        uint16_t curveTime = ACTIVE_PROFILE(runningCfg).tpProfilingSlope * 1000;
+        const long curveTime = ACTIVE_PROFILE(runningCfg).tpProfilingSlope * 1000L;
         /* ------------------------------------------ */
 
         if (ppStart > 0.f && ppHold > 0) {
@@ -1045,7 +1047,7 @@ void addMainExtractionPhasesAndRamp() {
       float fpStart = ACTIVE_PROFILE(runningCfg).mfProfileStart;
       float fpEnd = ACTIVE_PROFILE(runningCfg).mfProfileEnd;
       TransitionCurve curve = (TransitionCurve)ACTIVE_PROFILE(runningCfg).mfProfileSlopeShape;
-      uint16_t curveTime = ACTIVE_PROFILE(runningCfg).mfProfileSlope * 1000;
+      const long curveTime = ACTIVE_PROFILE(runningCfg).mfProfileSlope * 1000L;
 
       /* ------------------------------------------ */
       addFlowPhase(Transition(fpStart, fpEnd, curve, curveTime), ACTIVE_PROFILE(runningCfg).mfProfilingPressureRestriction, -1, -1, -1, -1, -1);
@@ -1056,7 +1058,7 @@ void addMainExtractionPhasesAndRamp() {
       float ppStart = ACTIVE_PROFILE(runningCfg).mpProfilingStart;
       float ppEnd = ACTIVE_PROFILE(runningCfg).mpProfilingFinish;
       TransitionCurve curve = (TransitionCurve)ACTIVE_PROFILE(runningCfg).mpProfilingSlopeShape;
-      uint16_t curveTime = ACTIVE_PROFILE(runningCfg).mpProfilingSlope * 1000;
+      const long curveTime = ACTIVE_PROFILE(runningCfg).mpProfilingSlope * 1000L;
       /* ------------------------------------------ */
       addPressurePhase(Transition(ppStart, ppEnd, curve, curveTime), ACTIVE_PROFILE(runningCfg).mpProfilingFlowRestriction, -1, -1, -1, -1, -1);
     }
