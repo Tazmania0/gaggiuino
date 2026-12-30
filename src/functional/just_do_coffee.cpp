@@ -25,8 +25,13 @@ inline static float TEMP_DELTA(float d, const SensorState &currentState) {
 #endif
 
 void justDoCoffee(const eepromValues_t &runningCfg, const SensorState &currentState, const bool brewActive) {
+  controlBoilerAtTarget(runningCfg, currentState, brewActive, ACTIVE_PROFILE(runningCfg).setpoint);
+}
+
+void controlBoilerAtTarget(const eepromValues_t &runningCfg, const SensorState &currentState,
+                           bool brewActive, uint16_t targetCelsius) {
   lcdTargetState((int)HEATING::MODE_brew); // setting the target mode to "brew temp"
-  float brewTempSetPoint = ACTIVE_PROFILE(runningCfg).setpoint + runningCfg.offsetTemp;
+  float brewTempSetPoint = targetCelsius + runningCfg.offsetTemp;
   float sensorTemperature = currentState.temperature + runningCfg.offsetTemp;  
   #ifdef HAVE_PID
   pidSetpoint=brewTempSetPoint;

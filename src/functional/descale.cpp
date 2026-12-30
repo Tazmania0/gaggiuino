@@ -12,7 +12,7 @@ uint8_t counter = 0;
 uint32_t descalingTimer = 0;
 int descalingCycle = 0;
 
-void deScale(eepromValues_t &runningCfg, const SensorState &currentState) {
+void deScale(const eepromValues_t &runningCfg, const SensorState &currentState) {
   if (currentState.waterLvl <= 4u) {
     setPumpOff();
     closeValve();
@@ -23,7 +23,6 @@ void deScale(eepromValues_t &runningCfg, const SensorState &currentState) {
 switch (descalingState) {
     case DescalingState::IDLE: // Waiting for fuckfest to begin
       if (currentState.brewSwitchState) {
-        ACTIVE_PROFILE(runningCfg).setpoint = 9;
         openValve();
         setSteamValveRelayOn();
         descalingState = DescalingState::PHASE1;
@@ -79,7 +78,14 @@ switch (descalingState) {
       }
       break;
   }
-  justDoCoffee(runningCfg, currentState, false);
+  // Keep the 9°C cleaning target local to the cycle. The brew profile
+  // remains intact whether cleaning finishes or the user leaves this mode.
+  constexpr uint16_t descaleTargetCelsius = 9;
+  if (descalingState == DescalingState::IDLE) {
+    justDoCoffee(runningCfg, currentState, false);
+  } else {
+    controlBoilerAtTarget(runningCfg, currentState, false, descaleTargetCelsius);
+  }
 }
 
 void solenoidBeat() {
