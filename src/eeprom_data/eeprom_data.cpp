@@ -17,6 +17,8 @@ extern bool defaultData;
 namespace {
 
   struct eepromMetadata_t eepromMetadata;
+  constexpr uint16_t incompleteSaveVersion = 0;
+  bool eepromCacheVerified = false;
 
   eepromValues_t getEepromDefaults(void) {
     eepromValues_t defaultData;
@@ -173,14 +175,14 @@ namespace {
     return defaultData;
   }
 
-  // kind of annoying, but allows reusing macro without messing up type safety
-  template <typename T>
-  bool copy_t(T& target, T& source) {
-    target = source;
+  bool loadCurrentEepromData() {
+    eepromMetadata_t stored{};
+    EEPROM.get(0, stored);
+    if (stored.version != EEPROM_DATA_VERSION ||
+        stored.versionTimestampXOR != (stored.timestamp ^ stored.version)) return false;
+    memcpy(&eepromMetadata, &stored, sizeof(stored));
     return true;
   }
-
-  bool loadCurrentEepromData EEPROM_METADATA_LOADER(EEPROM_DATA_VERSION, eepromMetadata_t, copy_t);
 
 }
 
@@ -204,6 +206,83 @@ static bool hasUsableControlSettings(const eepromValues_t &values) {
       !(values.PGain >= 0.0f && values.PGain <= 200.0f) ||
       !(values.IGain >= 0.0f && values.IGain <= 99.9f)) return false;
 #endif
+  return true;
+}
+
+static bool writeVerifiedEepromWord(uint16_t address, uint16_t expected) {
+  const uint16_t status = EEPROM.write(address, expected);
+  if (status != EEPROM_OK && status != FLASH_COMPLETE) {
+    LOG_ERROR("EEPROM write failed at %u (status %u)", unsigned(address), unsigned(status));
+    return false;
+  }
+  uint16_t stored;
+  if (EEPROM.read(address, &stored) != EEPROM_OK || stored != expected) {
+    LOG_ERROR("EEPROM verification failed at %u", unsigned(address));
+    return false;
+  }
+  return true;
+}
+
+static bool persistEepromSettings(const eepromValues_t &values) {
+  eepromMetadata_t candidate;
+  memcpy(&candidate, &eepromMetadata, sizeof(candidate));
+  if (candidate.version != EEPROM_DATA_VERSION ||
+      memcmp(&candidate.values, &values, sizeof(values)) != 0) {
+    memcpy(&candidate.values, &values, sizeof(values));
+    candidate.version = EEPROM_DATA_VERSION;
+    candidate.timestamp = millis();
+    candidate.versionTimestampXOR = candidate.timestamp ^ candidate.version;
+  }
+
+  static_assert(offsetof(eepromMetadata_t, version) == 0, "EEPROM version must be the first word");
+  static_assert(sizeof(candidate) % sizeof(uint16_t) == 0, "EEPROM layout must contain whole halfwords");
+  const auto *candidateBytes = reinterpret_cast<const uint8_t*>(&candidate);
+  const auto *cachedBytes = reinterpret_cast<const uint8_t*>(&eepromMetadata);
+
+  // After a failed save, check the actual flash rather than trusting the RAM copy.
+  const bool useCache = eepromCacheVerified;
+  eepromCacheVerified = false;
+  uint16_t storedVersion = eepromMetadata.version;
+  if (!useCache) {
+    const uint16_t status = EEPROM.read(0, &storedVersion);
+    if (status == EEPROM_BAD_ADDRESS) storedVersion = UINT16_MAX;
+    else if (status != EEPROM_OK) {
+      LOG_ERROR("EEPROM version read failed (status %u)", unsigned(status));
+      return false;
+    }
+  }
+
+  for (uint16_t address = 1; address < sizeof(candidate) / sizeof(uint16_t); ++address) {
+    const size_t offset = address * sizeof(uint16_t);
+    uint16_t expected;
+    memcpy(&expected, candidateBytes + offset, sizeof(expected));
+    uint16_t stored;
+    if (useCache) {
+      memcpy(&stored, cachedBytes + offset, sizeof(stored));
+      if (stored == expected) continue;
+    } else {
+      const uint16_t status = EEPROM.read(address, &stored);
+      if (status == EEPROM_OK && stored == expected) continue;
+      if (status != EEPROM_OK && status != EEPROM_BAD_ADDRESS) {
+        LOG_ERROR("EEPROM read failed at %u (status %u)", unsigned(address), unsigned(status));
+        return false;
+      }
+    }
+
+    // Invalidate the version before changing any payload. A reboot during
+    // the write then rejects the incomplete record using the existing layout.
+    if (storedVersion != incompleteSaveVersion) {
+      if (!writeVerifiedEepromWord(0, incompleteSaveVersion)) return false;
+      storedVersion = incompleteSaveVersion;
+    }
+    if (!writeVerifiedEepromWord(address, expected)) return false;
+  }
+
+  // Publish the current version only after the remaining words are verified.
+  if (storedVersion != candidate.version && !writeVerifiedEepromWord(0, candidate.version)) return false;
+
+  memcpy(&eepromMetadata, &candidate, sizeof(candidate));
+  eepromCacheVerified = true;
   return true;
 }
 
@@ -258,60 +337,11 @@ EepromWriteResult eepromWrite(const eepromValues_t &eepromValuesNew) {
     return EepromWriteResult::InvalidValues;
   }
 
-  // Keep the existing on-flash layout and publish the candidate to RAM only
-  // after flash confirms each changed halfword.
-  eepromMetadata_t candidate;
-  memcpy(&candidate, &eepromMetadata, sizeof(candidate));
-  if (memcmp(&candidate.values, &eepromValuesNew, sizeof(eepromValuesNew)) != 0) {
-    memcpy(&candidate.values, &eepromValuesNew, sizeof(eepromValuesNew));
-    candidate.version = EEPROM_DATA_VERSION;
-    candidate.timestamp = millis();
-    candidate.versionTimestampXOR = candidate.timestamp ^ candidate.version;
-  }
-
-  static_assert(sizeof(candidate) % sizeof(uint16_t) == 0, "EEPROM layout must contain whole halfwords");
-  const auto *candidateBytes = reinterpret_cast<const uint8_t*>(&candidate);
-  const auto *cachedBytes = reinterpret_cast<const uint8_t*>(&eepromMetadata);
-
-  // The cache can only skip flash reads after a successful save. A failed
-  // write can leave a partial update, so the next attempt checks every word.
-  static bool cacheVerified = false;
-  const bool useCache = cacheVerified;
-  cacheVerified = false;
-  for (uint16_t address = 0; address < sizeof(candidate) / sizeof(uint16_t); ++address) {
-    const size_t offset = address * sizeof(uint16_t);
-    uint16_t expected;
-    memcpy(&expected, candidateBytes + offset, sizeof(expected));
-    uint16_t stored;
-    if (useCache) {
-      memcpy(&stored, cachedBytes + offset, sizeof(stored));
-      if (stored == expected) continue;
-    } else {
-      const uint16_t status = EEPROM.read(address, &stored);
-      if (status == EEPROM_OK && stored == expected) continue;
-      if (status != EEPROM_OK && status != EEPROM_BAD_ADDRESS) {
-        LOG_ERROR("EEPROM read failed at %u (status %u)", unsigned(address), unsigned(status));
-        return EepromWriteResult::StorageError;
-      }
-    }
-
-    const uint16_t status = EEPROM.write(address, expected);
-    if (status != EEPROM_OK && status != FLASH_COMPLETE) {
-      LOG_ERROR("EEPROM write failed at %u (status %u)", unsigned(address), unsigned(status));
-      return EepromWriteResult::StorageError;
-    }
-    if (EEPROM.read(address, &stored) != EEPROM_OK || stored != expected) {
-      LOG_ERROR("EEPROM verification failed at %u", unsigned(address));
-      return EepromWriteResult::StorageError;
-    }
-  }
-
-  memcpy(&eepromMetadata, &candidate, sizeof(candidate));
-  cacheVerified = true;
-  return EepromWriteResult::Saved;
+  return persistEepromSettings(eepromValuesNew) ? EepromWriteResult::Saved : EepromWriteResult::StorageError;
 }
 
 void eepromInit(void) {
+  eepromCacheVerified = false;
 
   //sets 0 to structures padding bytes
   memset(&eepromMetadata, 0, sizeof(eepromMetadata));
@@ -325,11 +355,13 @@ void eepromInit(void) {
 
   // load appropriate version (including current)
   bool readSuccess = false;
-  if (version < EEPROM_DATA_VERSION && legacyEepromDataLoaders[version] != nullptr) {
+  if (version == incompleteSaveVersion) {
+    LOG_ERROR("EEPROM save was interrupted");
+  } else if (version < EEPROM_DATA_VERSION && legacyEepromDataLoaders[version] != nullptr) {
     readSuccess = (*legacyEepromDataLoaders[version])(eepromMetadata.values);
   }
   else {                                                          
-    readSuccess = loadCurrentEepromData(eepromMetadata.values);
+    readSuccess = loadCurrentEepromData();
     defaultData = false;
   }
 
@@ -341,10 +373,9 @@ void eepromInit(void) {
   }
 
   if (!readSuccess || version != EEPROM_DATA_VERSION) {
-    eepromMetadata.version = EEPROM_DATA_VERSION;
-    eepromMetadata.timestamp = millis();
-    eepromMetadata.versionTimestampXOR = eepromMetadata.timestamp ^ eepromMetadata.version;
-    EEPROM.put(0, eepromMetadata);
+    if (!persistEepromSettings(eepromMetadata.values)) {
+      LOG_ERROR("Unable to persist EEPROM startup settings");
+    }
   }
 }
 
