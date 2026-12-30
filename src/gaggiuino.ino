@@ -677,7 +677,26 @@ static void lcdRefresh(void) {
 //#############################################################################################
 //###################################____SAVE_BUTTON____#######################################
 //#############################################################################################
+static bool eepromActionAllowed() {
+  // Cached inputs cover an operation still winding down. Read the pins
+  // too because touch handling runs before the next sensor update.
+  const bool busy = !systemState.startupInitFinished || brewActive ||
+                    currentState.brewSwitchState || currentState.steamSwitchState ||
+                    currentState.hotWaterSwitchState || brewState() ||
+                    steamState() || waterPinState();
+  #ifdef EXTRA_OPTIONS
+  if (!busy && !systemState.auxPumpAction) return true;
+  #else
+  if (!busy) return true;
+  #endif
+  // A popup would navigate away from the active screen.
+  LOG_INFO("Nextion EEPROM action rejected while machine is busy");
+  return false;
+}
+
 void tryEepromWrite(const eepromValues_t &eepromValues) {
+  // A switch can change while a settings save is fetching values from Nextion.
+  if (!eepromActionAllowed()) return;
 //just fo safety turn boiler off
   #ifdef HAVE_PID
   setHeaterPwm(0, runningCfg.hpwr);
@@ -710,6 +729,8 @@ bool lcdSwitchActiveToStoredProfile(const eepromValues_t & storedSettings) {
 
 // Save the desired temp values to EEPROM
 void lcdSaveSettingsTrigger(void) {
+  // Avoid the blocking settings read as well as the flash write while busy.
+  if (!eepromActionAllowed()) return;
   LOG_VERBOSE("Saving values to EEPROM");
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
@@ -722,6 +743,7 @@ void lcdSaveSettingsTrigger(void) {
 }
 
 void lcdSaveProfileTrigger(void) {
+  if (!eepromActionAllowed()) return;
   LOG_VERBOSE("Saving profile to EEPROM");
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
