@@ -729,10 +729,9 @@ void lcdSetHeater(uint16_t val, NextionPage page) {
 } 
 
 void lcdSetWeight(float val) {
-  char tmp[6];
-  int check = snprintf(tmp, sizeof(tmp), "%.1f", static_cast<double>(val));
-  if (check > 0 && static_cast<unsigned int>(check) <= sizeof(tmp)) {
-    strcat(tmp, "g");
+  char tmp[11]; // The display's weight fields accept up to ten characters.
+  const int check = snprintf(tmp, sizeof(tmp), "%.1fg", static_cast<double>(val));
+  if (check > 0 && static_cast<unsigned int>(check) < sizeof(tmp)) {
     myNex.writeStr("weight.txt", tmp);
   }
 }
@@ -902,6 +901,7 @@ void disableFlush()
 {
   if(myNex.currentPageId == static_cast<int>(NextionPage::Flush))
   {
+    myNex.writeNum("flushState", 0);
     myNex.writeStr("page cleanDescale");
     myNex.writeStr("vis b1,0");
     //avoid flickering during page update

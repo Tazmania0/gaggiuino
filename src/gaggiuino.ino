@@ -201,6 +201,7 @@ void loop(void) {
     watchdogReload();
     return;
   }
+  sensorReadSteamSwitch();
   if (lcdCurrentPageId != lcdLastCurrentPageId) pageValuesRefresh();
   lcdListen();
   sensorsRead();
@@ -270,13 +271,30 @@ static void sensorsRead(void) {
   doLed();
 }
 
+static void sensorReadSteamSwitch(void) {
+  const bool steamWasOn = currentState.steamSwitchState;
+  currentState.steamSwitchState = steamState();
+  if (steamWasOn && !currentState.steamSwitchState) {
+    setPumpOff();
+    setSteamValveRelayOff();
+    setSteamBoilerRelayOff();
+    #ifdef HAVE_PID
+    setHeaterPwm(0, runningCfg.hpwr);
+    pidOutput = 0.0f;
+    #else
+    setBoilerOff();
+    #endif
+    lcdTargetState(static_cast<int>(HEATING::MODE_brew));
+  }
+}
+
 static void sensorReadSwitches(void) {
   #ifdef PREDICTIVE_POWER
   static bool brewSwitch = false;
   #endif
 
   currentState.brewSwitchState = brewState();
-  currentState.steamSwitchState = steamState();
+  sensorReadSteamSwitch();
   currentState.hotWaterSwitchState = waterPinState() || (currentState.brewSwitchState && currentState.steamSwitchState); // use either an actual switch, or the GC/GCP switch combo
   #ifdef PREDICTIVE_POWER
   if(currentState.brewSwitchState&&!currentState.hotWaterSwitchState)
@@ -298,9 +316,14 @@ static void sensorsReadTemperature(void) {
       latchControlFault("TEMP READ ERROR");
       return;
     }
+    // Keep the absolute cutoff independent of the configured temperature offset.
+    if (raw >= SafetyTemperature) {
+      latchControlFault("COOLDOWN");
+      return;
+    }
     currentState.temperature = raw - runningCfg.offsetTemp;
-    if (currentState.temperature <= 0.0f || currentState.temperature >= SafetyTemperature) {
-      latchControlFault(currentState.temperature >= SafetyTemperature ? "COOLDOWN" : "TEMP READ ERROR");
+    if (currentState.temperature <= 0.0f) {
+      latchControlFault("TEMP READ ERROR");
       return;
     }
     #else
@@ -448,7 +471,9 @@ static void pageValuesRefresh() {
   homeScreenScalesEnabled = lcdGetHomeScreenScalesEnabled();
   // MODE_SELECT should always be LAST
   const int mode = lcdGetSelectedOperationalMode();
-  if (mode >= 0 && mode <= static_cast<int>(OPERATION_MODES::OPMODE_pressureBasedPreinfusionAndFlowProfile)) {
+  // The display may report steam for navigation. Keep the last non-steam mode.
+  if (mode >= 0 && mode <= static_cast<int>(OPERATION_MODES::OPMODE_pressureBasedPreinfusionAndFlowProfile) &&
+      mode != static_cast<int>(OPERATION_MODES::OPMODE_steam)) {
     selectedOperationalMode = static_cast<OPERATION_MODES>(mode);
   }
 
@@ -463,6 +488,19 @@ static void pageValuesRefresh() {
 static void modeSelect(void) {
   if (!systemState.startupInitFinished) return;
 
+  if (currentState.steamSwitchState) {
+    nonBrewModeActive = true;
+    if (currentState.hotWaterSwitchState) {
+      setSteamValveRelayOff();
+      setSteamBoilerRelayOff();
+      lcdTargetState(static_cast<int>(HEATING::MODE_brew));
+      hotWaterMode(currentState);
+    } else {
+      steamCtrl(runningCfg, currentState);
+    }
+    return;
+  }
+
   switch (selectedOperationalMode) {
     //REPLACE ALL THE BELOW WITH OPMODE_auto_profiling
     case OPERATION_MODES::OPMODE_straight9Bar:
@@ -476,7 +514,6 @@ static void modeSelect(void) {
     case OPERATION_MODES::OPMODE_pressureBasedPreinfusionAndFlowProfile:
       nonBrewModeActive = false;
       if (currentState.hotWaterSwitchState) hotWaterMode(currentState);
-      else if (currentState.steamSwitchState) steamCtrl(runningCfg, currentState);
       else {
         profiling();
         steamTime = millis();
@@ -490,6 +527,18 @@ static void modeSelect(void) {
     case OPERATION_MODES::OPMODE_flush:
       nonBrewModeActive = true;
       if (!currentState.steamSwitchState) steamTime = millis();
+      #ifdef HAVE_GAGGIA_V2
+      // Flush is unsupported on V2. Make outputs safe before redirecting the display.
+      flushDeactivated();
+      setSteamValveRelayOff();
+      setSteamBoilerRelayOff();
+      #ifdef HAVE_PID
+      setHeaterPwm(0, runningCfg.hpwr);
+      #else
+      setBoilerOff();
+      #endif
+      disableFlush();
+      #else
       backFlush(currentState);
       #ifdef HAVE_PID
       // The timer ISR owns the boiler relay, so clear its duty cycle rather than only the pin.
@@ -505,19 +554,7 @@ static void modeSelect(void) {
       #else
       brewActive ? setBoilerOff() : justDoCoffee(runningCfg, currentState, false);
       #endif
-      #ifdef HAVE_GAGGIA_V2
-        disableFlush();
       #endif
-      break;
-    case OPERATION_MODES::OPMODE_steam:
-      nonBrewModeActive = true;
-      steamCtrl(runningCfg, currentState);
-
-      if (!currentState.steamSwitchState) {
-        brewActive ? flushActivated() : flushDeactivated();
-        steamCtrl(runningCfg, currentState);
-        pageValuesRefresh();
-      }
       break;
     case OPERATION_MODES::OPMODE_descale:
       nonBrewModeActive = true;
@@ -1432,7 +1469,11 @@ void lcdShowPopupFloat(const char *msg,float val) {
 static void dutyUpdate()
 {
           if (!systemState.startupInitFinished ||
+              #ifdef HAVE_GAGGIA_V2
+              (selectedOperationalMode == OPERATION_MODES::OPMODE_flush && !currentState.steamSwitchState)) {
+              #else
               (selectedOperationalMode == OPERATION_MODES::OPMODE_flush && brewActive)) {
+              #endif
             setHeaterPwm(0, runningCfg.hpwr);
             return;
           }
