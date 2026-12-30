@@ -13,7 +13,14 @@ Page home
     Events
         Preinitialize Event
             printh 23 02 50 00
-            thsp=sP.n1.val //system sleep time
+            // thsp uses seconds. Ignore invalid edits and keep the active timeout.
+            if(sP.n1.val==0)
+            {
+                thsp=0
+            }else if(sP.n1.val>=3&&sP.n1.val<=65535)
+            {
+                thsp=sP.n1.val
+            }
             thup=1 //enable wake on touch
             //flags variable
             shotState.val=flags>>1&1

@@ -150,6 +150,11 @@ struct eepromValues_t {
   #endif //PREDICTIVE_POWER
 };
 
+// Nextion thsp accepts zero (disabled) or 3–65535 seconds.
+constexpr bool validLcdSleepTimeout(uint32_t seconds) {
+  return seconds == 0 || (seconds >= 3 && seconds <= UINT16_MAX);
+}
+
 namespace Calibration {
 constexpr int32_t scaleFactorLimit = 20000;
 constexpr uint32_t pumpFlowUnits = 10000;

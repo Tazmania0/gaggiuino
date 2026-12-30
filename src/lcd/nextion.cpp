@@ -766,8 +766,13 @@ void lcdFetchBoiler(eepromValues_t& settings) {
 }
 
 void lcdFetchSystem(eepromValues_t &settings) {
-  // System settings
-  settings.lcdSleep                       = readSetting("sP.n1.val"); // nextion sleep var
+  // Validate the signed Nextion Number before narrowing into EEPROM seconds.
+  const uint32_t sleepSeconds = readSetting("sP.n1.val");
+  if (settingsReadFailed || !validLcdSleepTimeout(sleepSeconds)) {
+    settingsReadFailed = true;
+    return;
+  }
+  settings.lcdSleep = static_cast<uint16_t>(sleepSeconds);
   #ifndef USE_NEXTION_FLAGS
   settings.warmupState                    = readSetting("warmupState");
   #else

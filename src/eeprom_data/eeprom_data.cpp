@@ -18,6 +18,7 @@ namespace {
 
   struct eepromMetadata_t eepromMetadata;
   constexpr uint16_t incompleteSaveVersion = 0;
+  constexpr uint16_t defaultLcdSleepSeconds = 600;
   bool eepromCacheVerified = false;
 
   eepromValues_t getEepromDefaults(void) {
@@ -122,7 +123,7 @@ namespace {
     defaultData.brewDivider = 4;
 #endif
     defaultData.powerLineFrequency = 50;
-    defaultData.lcdSleep = 600;
+    defaultData.lcdSleep = defaultLcdSleepSeconds;
     defaultData.warmupState = false;
     defaultData.scalesF1 = 3920;
     defaultData.scalesF2 = 4210;
@@ -310,6 +311,7 @@ EepromWriteResult eepromWrite(const eepromValues_t &eepromValuesNew) {
     || eepromValuesNew.steamSetPoint > 165
     || eepromValuesNew.mainDivider < 1
     || eepromValuesNew.brewDivider < 1
+    || !validLcdSleepTimeout(eepromValuesNew.lcdSleep)
     || !Calibration::validPumpFlow(eepromValuesNew.pumpFlowAtZero)
     || !Calibration::validScaleFactor(eepromValuesNew.scalesF1)
     || !Calibration::validScaleFactor(eepromValuesNew.scalesF2)
@@ -386,6 +388,11 @@ void eepromInit(void) {
     defaultData = true;
   } else {
     restoreInvalidCalibration(eepromMetadata.values);
+    // Older firmware could save 1 or 2 seconds. Recover only the sleep field.
+    if (!validLcdSleepTimeout(eepromMetadata.values.lcdSleep)) {
+      eepromMetadata.values.lcdSleep = defaultLcdSleepSeconds;
+      LOG_ERROR("Invalid EEPROM LCD sleep timeout restored to default");
+    }
   }
 
   if (!readSuccess || version != EEPROM_DATA_VERSION) {
