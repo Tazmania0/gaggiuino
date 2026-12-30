@@ -868,12 +868,18 @@ void lcdSetPuckData(NextionPage page, const SensorState& state)
 
 void lcdWarmupStateStop(void) {
   #ifdef USE_NEXTION_FLAGS
-  //without delay flags does not update properly 
-  delay(50);
-  uint32_t flags = myNex.readNumber("flags");
-  if (flags == UINT32_MAX) return;
-  CLEAR_BIT_VAL(flags,NextionFlags::warmupState);
-  myNex.writeNum("flags",flags);
+  constexpr uint32_t retryIntervalMs = 150;
+  const uint32_t now = millis();
+  static uint32_t lastSentAt = now - retryIntervalMs;
+  // Preheat calls this repeatedly. Allow a retry after the display wakes
+  // without sending a command on every control iteration.
+  if (now - lastSentAt < retryIntervalMs) return;
+
+  // Clear only the warmup bit on Nextion. A read/modify/write over UART
+  // would stall preheat and could overwrite other flags set by the display.
+  static_assert(NextionFlags::warmupState == 0, "Warmup mask assumes bit zero");
+  myNex.writeStr("flags&=0xFFFFFFFE");
+  lastSentAt = now;
   #else
   myNex.writeNum("warmupState", 0);
   #endif
