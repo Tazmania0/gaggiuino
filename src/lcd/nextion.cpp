@@ -11,6 +11,32 @@ EasyNex myNex(USART_LCD);
 volatile NextionPage lcdCurrentPageId;
 volatile NextionPage lcdLastCurrentPageId;
 
+namespace {
+using TouchHandler = void (*)();
+
+struct TouchEvent {
+  TouchHandler handler;
+  int pageId;
+};
+
+constexpr uint8_t touchQueueSize = 8;
+TouchEvent touchQueue[touchQueueSize];
+uint8_t touchHead = 0;
+uint8_t touchCount = 0;
+bool touchQueueOverflow = false;
+
+void queueTouch(TouchHandler handler) {
+  // EasyNextion dispatches triggers while draining RX inside readNumber()
+  // and readStr(). Queue the action so it cannot start a nested request.
+  if (touchCount == touchQueueSize) {
+    touchQueueOverflow = true;
+    return;
+  }
+  const uint8_t tail = (touchHead + touchCount) % touchQueueSize;
+  touchQueue[tail] = {handler, myNex.currentPageId};
+  ++touchCount;
+}
+}
 
 // https://github.com/SomeLucky1/LegoPCB/blob/release/stm32-blackpill/src/lcd/nextion.cpp
 // decode/encode bit packing.
@@ -67,8 +93,23 @@ bool lcdCheckSerialInit(const char* expectedOutput, size_t expectedLen) {
 }
 
 void lcdListen(void) {
-  myNex.NextionListen();
+  // Service queued events before parsing another frame. Run at most one
+  // action per call so a burst of touches doesn't run as one long batch.
+  if (touchCount == 0) myNex.NextionListen();
   lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
+  if (touchCount != 0) {
+    const TouchEvent event = touchQueue[touchHead];
+    touchHead = (touchHead + 1) % touchQueueSize;
+    --touchCount;
+    // Drop actions after navigation to avoid applying a delayed touch to
+    // a different settings page or profile.
+    if (event.pageId == myNex.currentPageId) event.handler();
+    lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
+  }
+  if (touchQueueOverflow) {
+    touchQueueOverflow = false;
+    LOG_ERROR("Nextion touch queue full; dropped incoming touch");
+  }
 }
 
 void lcdWakeUp(void) {
@@ -953,15 +994,15 @@ void lcdWriteVolumeError(uint8_t error)
   }
 }
 #endif
-void trigger1(void) { lcdSaveSettingsTrigger(); }
-void trigger2(void) { lcdScalesTareTrigger(); }
-void trigger3(void) { lcdHomeScreenScalesTrigger(); }
-void trigger4(void) { lcdBrewGraphScalesTareTrigger(); }
-void trigger6(void) { lcdRefreshElementsTrigger(); }
-void trigger7(void) { lcdQuickProfileSwitch(); }
-void trigger8(void) { lcdSaveProfileTrigger(); }
-void trigger9(void) { lcdResetSettingsTrigger(); }
-void trigger10(void) { lcdLoadDefaultProfileTrigger(); }
+void trigger1(void) { queueTouch(lcdSaveSettingsTrigger); }
+void trigger2(void) { queueTouch(lcdScalesTareTrigger); }
+void trigger3(void) { queueTouch(lcdHomeScreenScalesTrigger); }
+void trigger4(void) { queueTouch(lcdBrewGraphScalesTareTrigger); }
+void trigger6(void) { queueTouch(lcdRefreshElementsTrigger); }
+void trigger7(void) { queueTouch(lcdQuickProfileSwitch); }
+void trigger8(void) { queueTouch(lcdSaveProfileTrigger); }
+void trigger9(void) { queueTouch(lcdResetSettingsTrigger); }
+void trigger10(void) { queueTouch(lcdLoadDefaultProfileTrigger); }
 #ifdef PREDICTIVE_POWER
-void trigger11(void) { lcdSaveFlowDataTrigger(); }
+void trigger11(void) { queueTouch(lcdSaveFlowDataTrigger); }
 #endif
