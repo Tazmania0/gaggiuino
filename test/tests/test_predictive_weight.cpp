@@ -2,6 +2,7 @@
 #include <cmath>
 #include <profiling_phases.h>
 #include <sensors_state.h>
+#include <gaggia_v2_valve.h>
 
 constexpr float gaggiaV2CrossSectionalArea = 0.0026f;
 constexpr float gaggiaV2DynamicViscosity = 0.0002964f;
@@ -43,7 +44,7 @@ public:
     GaggiaV2FlowStart flowstartCondition = GaggiaV2NoFlow;
 
     static float valvePressureCurve(float flow) {
-        return -0.033f * flow * flow + 0.53f * flow + 4.8f;
+        return gaggiaV2ValvePressure(flow);
     }
 
     static float calculateTruePuckResistance(float flow, float pressureDrop) {
@@ -100,7 +101,6 @@ public:
                                        && sample.smoothedPumpFlow > 0.5f
                                        && waterPumpedInShot >= 5.0f
                                        && fabsf(sample.pressureChangeSpeed) <= 5.0f;
-        const bool resistanceStartEligible = validHydraulicSample && waterPumpedInShot >= resistanceStartVolume;
 
         if (validHydraulicSample) {
             puckResistance = 1000.0f * puckPressure / sample.smoothedPumpFlow;
@@ -110,6 +110,9 @@ public:
             truePuckResistance = 0.0f;
         }
 
+        const bool resistanceStartEligible = validHydraulicSample
+                                         && waterPumpedInShot >= resistanceStartVolume
+                                         && puckResistance >= 450.0f;
         const bool trueResistanceInWindow = truePuckResistance >= gaggiaV2TruePuckResistanceMin &&
                                             truePuckResistance <= gaggiaV2TruePuckResistanceMax;
         if (!resistanceStartEligible || !trueResistanceInWindow) resistanceStableSamples = 0u;
@@ -340,8 +343,17 @@ void test_gaggia_v2_predictive_weight_rejects_invalid_low_flow_sample(void) {
 void test_gaggia_v2_predictive_weight_starts_on_true_resistance_window(void) {
     GaggiaV2PredictiveHarness pw;
 
+    // At 2 ml/s the baseline is 6.2 bar. R425 is inside the true window,
+    // but even six stable samples must not qualify below the R450 floor.
     for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
-        pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 6.1f}, 7.0f);
+        pw.update(GaggiaV2PredictiveSample{7.05f, 2.0f, 0.0f, 6.1f}, 7.0f);
+    }
+    TEST_ASSERT_FALSE(pw.hasPhysicalOutputFlow());
+
+    // A 7.2 bar sample leaves 1.0 bar across the puck: R500, above the
+    // new floor but below the old R600 floor, and inside the true window.
+    for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
+        pw.update(GaggiaV2PredictiveSample{7.2f, 2.0f, 0.0f, 6.1f}, 7.0f);
     }
 
     TEST_ASSERT_TRUE(pw.hasPhysicalOutputFlow());
@@ -361,14 +373,14 @@ void test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boil
     GaggiaV2PredictiveHarness pw;
 
     pw.update(GaggiaV2PredictiveSample{4.7f, 1.0f, 0.0f, 4.0f}, 18.0f);
-    pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 13.0f}, 18.0f);
+    pw.update(GaggiaV2PredictiveSample{7.5f, 2.0f, 0.0f, 13.0f}, 18.0f);
 
     TEST_ASSERT_FALSE(pw.isOutputFlow());
     TEST_ASSERT_EQUAL_FLOAT_ACCURACY(9.0f, pw.waterPumpedInShot, 0.001f);
     TEST_ASSERT_EQUAL(GaggiaV2NoFlow, pw.flowstartCondition);
 
     for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
-        pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 13.1f}, 18.0f);
+        pw.update(GaggiaV2PredictiveSample{7.5f, 2.0f, 0.0f, 13.1f}, 18.0f);
     }
 
     TEST_ASSERT_TRUE(pw.hasPhysicalOutputFlow());
@@ -380,8 +392,10 @@ void test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boil
 void test_gaggia_v2_predictive_weight_rejects_tightened_resistance_window_edge(void) {
     GaggiaV2PredictiveHarness pw;
 
+    // With the 6.2 bar baseline, 8.3 bar at 2 ml/s gives R1050 and true
+    // resistance about -0.01086, outside the retained -0.030..-0.012 window.
     for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
-        pw.update(GaggiaV2PredictiveSample{7.8f, 2.0f, 0.0f, 6.1f}, 7.0f);
+        pw.update(GaggiaV2PredictiveSample{8.3f, 2.0f, 0.0f, 6.1f}, 7.0f);
     }
 
     TEST_ASSERT_FALSE(pw.isOutputFlow());
@@ -414,7 +428,7 @@ void test_gaggia_v2_advanced_transition_reports_post_mushroom_volume(void) {
     // Boiler fill consumes eight ml. Even if an advanced transition would otherwise return
     // while waiting for its pressure target, condition 3 must see the accumulated group water.
     pw.update(GaggiaV2PredictiveSample{4.7f, 2.0f, 0.0f, 8.0f}, 11.0f, true);
-    // At 4 ml/s the dynamic valve curve predicts 6.392 bar, above the measured 6 bar.
+    // At 4 ml/s the empty-group curve predicts 6.5 bar, above the measured 6 bar.
     // Condition 3 must still use the configured mechanical opening threshold.
     pw.update(GaggiaV2PredictiveSample{6.0f, 4.0f, 8.0f, 26.1f}, 11.0f, true);
 
@@ -465,13 +479,13 @@ void test_gaggia_v2_predictive_weight_tracks_compact_extra_puck_values(void) {
     GaggiaV2PredictiveHarness pw;
 
     for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
-        pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 9.1f}, 18.0f);
+        pw.update(GaggiaV2PredictiveSample{7.5f, 2.0f, 0.0f, 9.1f}, 18.0f);
     }
 
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(5.728f, pw.valvePressure, 0.001f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(1.272f, pw.puckPressure, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(6.2f, pw.valvePressure, 0.001f);
+    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(1.3f, pw.puckPressure, 0.001f);
     TEST_ASSERT_EQUAL_FLOAT_ACCURACY(9.1f, pw.waterPumpedInShot, 0.001f);
-    pw.update(GaggiaV2PredictiveSample{7.0f, 2.0f, 0.0f, 14.1f}, 18.0f);
+    pw.update(GaggiaV2PredictiveSample{7.5f, 2.0f, 0.0f, 14.1f}, 18.0f);
     TEST_ASSERT_EQUAL_FLOAT_ACCURACY(14.1f, pw.waterPumpedInShot, 0.001f);
     TEST_ASSERT_TRUE((int)roundf(fabsf(pw.truePuckResistance) * 1000.0f) >= 10);
     TEST_ASSERT_TRUE((int)roundf(fabsf(pw.truePuckResistance) * 1000.0f) <= 30);

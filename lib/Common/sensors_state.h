@@ -3,6 +3,9 @@
 #define SENSORS_STATE_H
 
 #ifdef HAVE_GAGGIA_V2
+// Experimental floor lowered after recalibrating the empty-group pressure loss.
+// Keep a margin above the lower edge of the true-resistance window.
+constexpr float GAGGIA_V2_PUCK_RESISTANCE_MIN = 450.0f;
 // Empirical Gaggia V2 resistance window used by the predictive flow-start gate.
 // Require at least 0.012 magnitude before status 1 can begin.
 constexpr float GAGGIA_V2_TRUE_PUCK_RESISTANCE_MIN = -0.030f;

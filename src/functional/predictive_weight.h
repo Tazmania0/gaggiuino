@@ -12,6 +12,7 @@ constexpr float dynamicViscosity = 0.0002964f; // avg water dynamic viscosity at
 bool predictiveTargetReached = false;
 int predictivePreinfusionFinishedCheck = 0.f;
 #ifdef HAVE_GAGGIA_V2
+#include "gaggia_v2_valve.h"
 constexpr uint8_t GAGGIA_V2_RESISTANCE_STABLE_SAMPLES = 6u; // 300 ms at REFRESH_FLOW_EVERY.
 #ifndef G2VALVE_PRESSURE
 #define G2VALVE_PRESSURE 4.5f
@@ -69,10 +70,14 @@ public:
   }
   #ifdef HAVE_GAGGIA_V2
   //Puck valve pressure vs flow calculation
+  // Empty-group pressure loss, including the valve and shower screen.
+  // Historical model: -0.033f * flow * flow + 0.53f * flow + 4.8f.
+  // The new manual-brew observations give 5.9 bar at 1 ml/s and 6.2 bar at
+  // 2 ml/s, versus 5.297 and 5.728 bar from that polynomial. Subtracting the
+  // old baseline therefore attributed empty-group loss to the puck.
   inline float valvePressureCurve(float flow)
   {
-    float valvePressure = - 0.033f * flow * flow + 0.53f * flow + 4.8f;
-    return valvePressure;
+    return gaggiaV2ValvePressure(flow);
   }
   #endif
 
@@ -135,6 +140,7 @@ public:
       waterPumpedOffset = state.waterPumped;
     } else initialFillupFinished = true;
 
+    // Historical direct calculation, retained for comparison only:
     //valveDrop = - 0.033f * state.smoothedPumpFlow * state.smoothedPumpFlow + 0.53f * state.smoothedPumpFlow + 4.8f;
     valveDrop = valvePressureCurve(state.smoothedPumpFlow);
     const float puckPressure = state.smoothedPressure - valveDrop;
@@ -151,12 +157,14 @@ public:
                                   // Do not treat the boiler fill before the mushroom valve opens as puck flow.
                                   && waterAfterMushroom >= 5.0f
                                   && fabsf(state.pressureChangeSpeed) <= 5.f;
-    // Keep publishing resistance after a valid sample, but do not let it start output early.
-    const bool resistanceStartEligible = validHydraulicSample && waterAfterMushroom >= resistanceStartVolume;
 
     //artificial puck resistance calculation based on increased boiler pressure for given flow
     //Avoid wrong calculation of puck resistance if initial boiler pressure is near mushroom valve pressure opening.
     puckResistance = validHydraulicSample ? 1000.0f * puckPressure / state.smoothedPumpFlow : 0.0f;
+    // Keep publishing weak samples, but exclude them from the consecutive start count.
+    const bool resistanceStartEligible = validHydraulicSample
+                                     && waterAfterMushroom >= resistanceStartVolume
+                                     && puckResistance >= GAGGIA_V2_PUCK_RESISTANCE_MIN;
     resistanceDelta = puckResistance - previousPuckResistance;
     pressureDrop = validHydraulicSample ? max(puckPressure * 10.f, 1.0f) : 1.0f;
     //pressureDrop -= pressureDrop - state.pumpClicks;
