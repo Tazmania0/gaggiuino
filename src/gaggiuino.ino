@@ -1573,7 +1573,9 @@ static void cpsInit(eepromValues_t &eepromValues) {
 
 static void doLed(void) {
   // Keep the selected scene, but make active heater demand immediately visible.
-  if (runningCfg.ledDisco && brewActive) {
+  const bool showDisco = runningCfg.ledDisco && brewActive;
+  lcdPollLedPreview(runningCfg, !defaultsRestartPending && !showDisco);
+  if (showDisco) {
     switch(lcdCurrentPageId) {
       case NextionPage::BrewGraph:
       case NextionPage::BrewManual:
@@ -1593,18 +1595,8 @@ static void doLed(void) {
         break;
     }
   } else {
-    switch(lcdCurrentPageId) {
-      case NextionPage::Led:
-        static uint32_t timer = millis();
-        if (!defaultsRestartPending && millis() > timer) {
-          timer = millis() + 100u;
-          lcdFetchLed(runningCfg);
-        }
-      default: // intentionally fall through
-       // led.setColor(runningCfg.ledR, runningCfg.ledG, runningCfg.ledB);
-        led.heaterState(systemState.heaterState,runningCfg.ledR,runningCfg.ledG,runningCfg.ledB, runningCfg.ledW);
+    led.heaterState(systemState.heaterState, runningCfg.ledR, runningCfg.ledG, runningCfg.ledB, runningCfg.ledW);
   }
-}
 }
 
 

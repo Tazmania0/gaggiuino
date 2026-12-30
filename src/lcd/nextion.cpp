@@ -35,6 +35,13 @@ struct ManualFlowSample {
 };
 ManualFlowSample manualFlow;
 
+struct LedPreviewRead {
+  bool pending = false;
+  uint32_t pageGeneration = 0;
+  uint32_t sample = UINT32_MAX;
+};
+LedPreviewRead ledPreview;
+
 void queueTouch(TouchHandler handler) {
   // Keep the controller action outside the library callback. EasyNextion
   // also defers any touch it receives while waiting for a get reply.
@@ -106,14 +113,28 @@ bool lcdCheckSerialInit(const char* expectedOutput, size_t expectedLen) {
 void lcdListen(void) {
   // Service queued events before parsing another frame. Run at most one
   // action per call so a burst of touches doesn't run as one long batch.
-  if (touchCount == 0) myNex.NextionListen();
+  // Keep receiving while an LED preview read owns the numeric reply channel.
+  if (touchCount == 0 || ledPreview.pending) myNex.NextionListen();
   lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
   if (lcdNeedsRestore()) {
     touchHead = touchCount = 0;
     touchQueueOverflow = false;
+    ledPreview = LedPreviewRead{};
     return;
   }
+  if (ledPreview.pending && !myNex.numberChannelBusy()) {
+    ledPreview.pending = false;
+    uint32_t value;
+    if (myNex.takeNumberResult(value) && lcdCurrentPageId == NextionPage::Led &&
+        ledPreview.pageGeneration == myNex.pageGeneration()) {
+      ledPreview.sample = value;
+    }
+  }
+  // A queued Save can issue its own get as soon as the preview reply is
+  // consumed or drained. Never apply a preview captured before the action.
+  if (ledPreview.pending) return;
   if (touchCount != 0) {
+    ledPreview.sample = UINT32_MAX;
     const TouchEvent event = touchQueue[touchHead];
     touchHead = (touchHead + 1) % touchQueueSize;
     --touchCount;
@@ -735,15 +756,46 @@ void lcdFetchSystem(eepromValues_t &settings) {
   settings.pumpFlowAtZero = static_cast<float>(pumpFlow) / Calibration::pumpFlowUnits;
 }
 
-void lcdFetchLed(eepromValues_t &settings) {
+static void applyLedSettings(eepromValues_t &settings, uint32_t value) {
+  lcdDecodeLedSettings(value, settings.ledState, settings.ledDisco, settings.ledR, settings.ledG,
+                      settings.ledB, settings.ledW);
+}
+
+void lcdPollLedPreview(eepromValues_t &settings, bool enabled) {
+  if (!enabled || lcdNeedsRestore() || myNex.currentPageId != static_cast<int>(NextionPage::Led)) {
+    ledPreview.sample = UINT32_MAX;
+    return;
+  }
+  if (ledPreview.sample != UINT32_MAX && ledPreview.pageGeneration == myNex.pageGeneration()) {
+    applyLedSettings(settings, ledPreview.sample);
+  }
+  ledPreview.sample = UINT32_MAX;
+
+  constexpr uint32_t pollIntervalMs = 100;
+  constexpr uint32_t replyTimeoutMs = 100;
+  constexpr int requestBytes = sizeof("get ledNum") - 1 + 3;
+  const uint32_t now = millis();
+  static uint32_t lastRequestAt = now - pollIntervalMs;
+  // Leave the numeric channel to manual flow and user actions. The listener
+  // collects the LED reply later, so a missing sample leaves the preview alone.
+  if (ledPreview.pending || manualFlow.requested || touchCount != 0 ||
+      now - lastRequestAt < pollIntervalMs || USART_LCD.availableForWrite() < requestBytes) return;
+  if (myNex.startNumberRead("ledNum", replyTimeoutMs)) {
+    ledPreview.pending = true;
+    ledPreview.pageGeneration = myNex.pageGeneration();
+    lastRequestAt = now;
+  }
+}
+
+static void lcdFetchLed(eepromValues_t &settings) {
   if (lcdNeedsRestore()) return;
-  // Led Settings
+  // Saving needs the current edit, even if the preview missed its last reply.
   const uint32_t ledNum = myNex.readNumber("ledNum");
   if (ledNum == UINT32_MAX) {
     if (readingSettings) settingsReadFailed = true;
     return;
   }
-  lcdDecodeLedSettings(ledNum, settings.ledState, settings.ledDisco, settings.ledR, settings.ledG, settings.ledB, settings.ledW);
+  applyLedSettings(settings, ledNum);
 }
 
 bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfile) {
@@ -841,7 +893,7 @@ bool lcdGetTransitionFlowState(bool &flow) {
 int lcdGetManualFlowVol(void) {
   // bM.h0 is page-local. Another page can have a different slider named h0.
   constexpr int manualPage = static_cast<int>(NextionPage::BrewManual);
-  if (lcdNeedsRestore() || myNex.currentPageId != manualPage) {
+  if (lcdNeedsRestore() || myNex.currentPageId != manualPage || ledPreview.pending) {
     lcdCancelManualFlowRead();
     return -1;
   }

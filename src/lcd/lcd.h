@@ -44,7 +44,7 @@ bool lcdRestoreAfterReset(eepromValues_t &runningSettings);
 void lcdWakeUp(void);
 
 bool lcdFetchCurrentProfile(eepromValues_t & settings);
-void lcdFetchLed(eepromValues_t & settings);
+void lcdPollLedPreview(eepromValues_t &settings, bool enabled);
 bool lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile);
 int lcdGetSelectedProfile(void);
 // Return false without changing flow when the type reply is invalid or stale.
