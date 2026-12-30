@@ -673,17 +673,6 @@ bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfi
   }
   readingSettings = false;
   if (settingsReadFailed) return false;
-  if (page == NextionPage::SettingsBoiler) {
-#ifdef PREDICTIVE_POWER
-    powerprofile.flowCapacity(settings.HPower);
-#endif
-#ifdef HAVE_PID
-    // Preserve the existing live tuning trigger while rejecting partial reads.
-    if (settings.IGain != destination.IGain) {
-      heaterControl.SetTunings(settings.PGain, settings.IGain, 0.0f);
-    }
-#endif
-  }
   destination = settings;
   return true;
 }

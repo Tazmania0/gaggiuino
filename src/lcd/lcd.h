@@ -6,14 +6,6 @@
 #include "eeprom_data/eeprom_data.h"
 #include "../../lib/Common/system_state.h"
 #include "EEPROM.h"
-#ifdef PREDICTIVE_POWER
-#include "../functional/powerProfile.h"
-extern PowerProfile powerprofile;
-#endif
-#ifdef HAVE_PID
-#include "../functional/smithp.h"
-extern SmithPredictor heaterControl;
-#endif
 #ifdef EXTRA_PUCK_DATA
 #include "sensors_state.h"
 #endif

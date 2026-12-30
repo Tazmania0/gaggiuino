@@ -460,13 +460,37 @@ static void readTankWaterLevel(void) {
 //##############################################################################################################################
 //############################################______PAGE_CHANGE_VALUES_REFRESH_____#############################################
 //##############################################################################################################################
+static void refreshRunningPageSettings(NextionPage page) {
+#ifdef PREDICTIVE_POWER
+  const uint16_t previousHeaterPower = runningCfg.HPower;
+#endif
+#ifdef HAVE_PID
+  const float previousPGain = runningCfg.PGain;
+  const float previousIGain = runningCfg.IGain;
+#endif
+  if (!lcdFetchPage(runningCfg, page, runningCfg.activeProfile) ||
+      page != NextionPage::SettingsBoiler) return;
+
+  // Apply controller settings only after accepting the live configuration.
+  // The EEPROM save path uses the same reader for a separate candidate.
+#ifdef PREDICTIVE_POWER
+  if (runningCfg.HPower != previousHeaterPower) powerprofile.flowCapacity(runningCfg.HPower);
+#endif
+#ifdef HAVE_PID
+  if (runningCfg.PGain != previousPGain || runningCfg.IGain != previousIGain) {
+    heaterControl.SetTunings(runningCfg.PGain, runningCfg.IGain, 0.0f);
+  }
+#endif
+}
+
 static void pageValuesRefresh() {
-    // Read the page we're landing in: leaving keyboard page means a value could've changed in it
-  if (lcdLastCurrentPageId == NextionPage::KeyboardNumeric) lcdFetchPage(runningCfg, lcdCurrentPageId, runningCfg.activeProfile);
-  // Or maybe it's a page that needs constant polling
-  else if (lcdLastCurrentPageId == NextionPage::Led) lcdFetchPage(runningCfg, lcdCurrentPageId, runningCfg.activeProfile);
-  // Finally read the page we left, as it could've been changed in place (e.g. boolean toggles)
-  else lcdFetchPage(runningCfg, lcdLastCurrentPageId, runningCfg.activeProfile);
+  // Read the page being left, except when returning to edited values from the
+  // numeric keyboard or leaving the LED page, which is polled separately.
+  const NextionPage settingsPage =
+      (lcdLastCurrentPageId == NextionPage::KeyboardNumeric || lcdLastCurrentPageId == NextionPage::Led)
+          ? lcdCurrentPageId
+          : lcdLastCurrentPageId;
+  refreshRunningPageSettings(settingsPage);
 
   lcdUpdateHomeScreenScalesEnabled(homeScreenScalesEnabled);
   // MODE_SELECT should always be LAST
