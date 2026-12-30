@@ -1171,16 +1171,41 @@ void lcdTargetState(int val) {
   lastSentAt = now;
 }
 
+static void lcdSetBrewTimerState(int state) {
+  constexpr uint32_t refreshIntervalMs = 1000;
+  static int lastState = -1;
+  static uint32_t lastSentAt = 0;
+  static uint32_t lastGeneration = 0;
+  const uint32_t now = millis();
+  const uint32_t generation = myNex.readyGeneration();
+
+  // Send start and stop transitions immediately. A restart invalidates the
+  // cached state, and a periodic repeat covers a missed UART write.
+  if (state == lastState && generation == lastGeneration && now - lastSentAt < refreshIntervalMs) return;
+  myNex.writeNum("timerState", state);
+  lastState = state;
+  lastSentAt = now;
+  lastGeneration = generation;
+}
+
 void lcdBrewTimerStart(void) {
-  myNex.writeNum("timerState", 1);
+  lcdSetBrewTimerState(1);
 }
 
 void lcdBrewTimerStop(void) {
-  myNex.writeNum("timerState", 0);
+  lcdSetBrewTimerState(0);
 }
 
 void lcdSetBrewTimer(int seconds) {
+  static int lastSeconds = -1;
+  static uint32_t lastGeneration = 0;
+  const uint32_t generation = myNex.readyGeneration();
+  // The display consumes whole seconds. A page change leaves this global
+  // intact, while a display restart requires sending it again.
+  if (seconds == lastSeconds && generation == lastGeneration) return;
   myNex.writeNum("activeBrewTime", seconds);
+  lastSeconds = seconds;
+  lastGeneration = generation;
 }
 
 #ifdef EXTRA_PUCK_DATA
