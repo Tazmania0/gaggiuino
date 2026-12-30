@@ -223,6 +223,11 @@ void loop(void) {
   if (controlFault) return;
   fillBoiler();
   if (controlFault) return;
+  // Upload authoritative settings only while idle. An active shot keeps its
+  // controller configuration even if the display reboots.
+  if (systemState.startupInitFinished && lcdNeedsRestore() && !configurationActionBusy()) {
+    lcdRestoreAfterReset(runningCfg);
+  }
   brewDetect();
 
   #ifdef EXTRA_OPTIONS
@@ -499,6 +504,8 @@ static void refreshRunningPageSettings(NextionPage page) {
 }
 
 static void pageValuesRefresh() {
+  // Ignore display defaults until the controller has restored this session.
+  if (lcdNeedsRestore()) return;
   // Keep the operating mode and profile phases stable until the running
   // operation has stopped. At startup this also builds the initial profile.
   if (systemState.startupInitFinished && machineOperationInProgress()) {
@@ -514,6 +521,7 @@ static void pageValuesRefresh() {
           ? lcdCurrentPageId
           : lcdLastCurrentPageId;
   refreshRunningPageSettings(settingsPage);
+  if (lcdNeedsRestore()) return; // A ready frame may have arrived during the read.
 
   lcdUpdateHomeScreenScalesEnabled(homeScreenScalesEnabled);
   // MODE_SELECT should always be LAST

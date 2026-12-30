@@ -26,7 +26,8 @@ enum class NextionPage: byte {
   /* 0C */ BrewTransitionProfile,
   /* 0D */ GraphPreview,
   /* 0E */ KeyboardNumeric,
-  /* 0F */ Led
+  /* 0F */ Led,
+  Unknown = 0xFF
 };
 
 extern volatile NextionPage lcdCurrentPageId;
@@ -38,6 +39,8 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues);
 void lcdUploadCfg(eepromValues_t &eepromCurrentValues);
 void uploadPageCfg(eepromValues_t &eepromCurrentValues, SystemState &sys);
 void lcdListen(void);
+bool lcdNeedsRestore();
+bool lcdRestoreAfterReset(eepromValues_t &runningSettings);
 void lcdWakeUp(void);
 
 bool lcdFetchCurrentProfile(eepromValues_t & settings);

@@ -87,6 +87,14 @@ int main() {
   for (int i = 0; i < 8; ++i) display.NextionListen();
   assert((touches == std::vector<uint8_t>{1, 3, 4}));
 
+  serial.onPrint = [](HardwareSerial &port) {
+    port.rx = {'#', 2, 'T', 9, 0x88, 0xFF, 0xFF, 0xFF, 0x71, 1, 0, 0, 0, 0xFF, 0xFF, 0xFF};
+  };
+  assert(display.readNumber("value") == UINT32_MAX);
+  assert(display.readyGeneration() == 1 && display.currentPageId == -1);
+  display.NextionListen();
+  assert((touches == std::vector<uint8_t>{1, 3, 4}));
+
   NextionFrameParser parser;
   Frame frame = Frame::None;
   const uint8_t coordinateEvent[] = {0x67, '#', 2, 'T', 9, 0, 0xFF, 0xFF, 0xFF};

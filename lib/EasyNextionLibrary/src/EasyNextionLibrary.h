@@ -17,6 +17,8 @@ public:
   uint32_t readNumber(String component);
   String readStr(String component);
   int readByte();
+  uint32_t readyGeneration() const { return readyCount; }
+  void discardPendingTouches() { pendingHead = pendingCount = 0; }
 
   int currentPageId = 0;
   int lastCurrentPageId = 0;
@@ -37,6 +39,7 @@ private:
   HardwareSerial *_serial;
   NextionFrameParser parser;
   uint32_t lastByteAt = 0;
+  uint32_t readyCount = 0;
   DeferredTouch pending[touchCapacity];
   uint8_t pendingHead = 0;
   uint8_t pendingCount = 0;

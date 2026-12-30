@@ -19,6 +19,7 @@ void EasyNex::begin(unsigned long baud) {
   delay(100);
   parser.reset();
   pendingHead = pendingCount = 0;
+  readyCount = 0;
   currentPageId = lastCurrentPageId = 0;
   for (unsigned i = 0; i < requestDrainBudget && _serial->available(); ++i) _serial->read();
 }
@@ -57,7 +58,12 @@ EasyNex::Frame EasyNex::receive(unsigned &remaining) {
 }
 
 void EasyNex::dispatch(Frame frame, bool deferTouch) {
-  if (frame == Frame::Page) {
+  if (frame == Frame::Ready) {
+    // The restarted display has no relationship to the previous page or touches.
+    ++readyCount;
+    lastCurrentPageId = currentPageId = -1;
+    discardPendingTouches();
+  } else if (frame == Frame::Page) {
     lastCurrentPageId = currentPageId;
     currentPageId = parser.number();
   } else if (frame == Frame::Trigger) {
@@ -86,7 +92,7 @@ void EasyNex::NextionListen() {
   while (remaining != 0) {
     const Frame frame = receive(remaining);
     if (frame == Frame::None) return;
-    if (frame == Frame::Page || frame == Frame::Trigger) {
+    if (frame == Frame::Page || frame == Frame::Trigger || frame == Frame::Ready) {
       dispatch(frame, false);
       return;
     }
@@ -101,6 +107,7 @@ bool EasyNex::request(const String &component, Frame expected) {
     // Discard replies already queued before this get, but preserve page and
     // touch events through the same parser used by NextionListen().
     dispatch(frame, true);
+    if (frame == Frame::Ready) return false;
   }
   if (parser.partial() || _serial->available()) return false;
 
@@ -112,6 +119,8 @@ bool EasyNex::request(const String &component, Frame expected) {
     if (frame == expected) return true;
     if (frame == Frame::Error) return false;
     dispatch(frame, true);
+    // A reply from the new session cannot complete the interrupted request.
+    if (frame == Frame::Ready) return false;
   }
   return false;
 }

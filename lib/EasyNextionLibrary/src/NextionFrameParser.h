@@ -5,7 +5,7 @@
 
 class NextionFrameParser {
 public:
-  enum class Frame : uint8_t { None, Page, Trigger, Number, Text, Error, Other };
+  enum class Frame : uint8_t { None, Page, Trigger, Number, Text, Ready, Error, Other };
   static constexpr size_t maxTextLength = 255;
 
   Frame consume(uint8_t byte);

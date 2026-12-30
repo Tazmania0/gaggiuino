@@ -40,7 +40,11 @@ void NextionFrameParser::start(uint8_t byte) {
       result = Frame::Error;
       state = State::Terminator;
       return;
-    case 0x01: case 0x86: case 0x87: case 0x88: case 0x89: case 0xFD: case 0xFE:
+    case 0x88:
+      result = Frame::Ready;
+      state = State::Terminator;
+      return;
+    case 0x01: case 0x86: case 0x87: case 0x89: case 0xFD: case 0xFE:
       result = Frame::Other;
       state = State::Terminator;
       return;

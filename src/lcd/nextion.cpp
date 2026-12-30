@@ -24,10 +24,12 @@ TouchEvent touchQueue[touchQueueSize];
 uint8_t touchHead = 0;
 uint8_t touchCount = 0;
 bool touchQueueOverflow = false;
+uint32_t restoredGeneration = 0;
 
 void queueTouch(TouchHandler handler) {
   // Keep the controller action outside the library callback. EasyNextion
   // also defers any touch it receives while waiting for a get reply.
+  if (lcdNeedsRestore()) return;
   if (touchCount == touchQueueSize) {
     touchQueueOverflow = true;
     return;
@@ -97,6 +99,11 @@ void lcdListen(void) {
   // action per call so a burst of touches doesn't run as one long batch.
   if (touchCount == 0) myNex.NextionListen();
   lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
+  if (lcdNeedsRestore()) {
+    touchHead = touchCount = 0;
+    touchQueueOverflow = false;
+    return;
+  }
   if (touchCount != 0) {
     const TouchEvent event = touchQueue[touchHead];
     touchHead = (touchHead + 1) % touchQueueSize;
@@ -110,6 +117,39 @@ void lcdListen(void) {
     touchQueueOverflow = false;
     LOG_ERROR("Nextion touch queue full; dropped incoming touch");
   }
+}
+
+bool lcdNeedsRestore() {
+  return myNex.readyGeneration() != restoredGeneration;
+}
+
+bool lcdRestoreAfterReset(eepromValues_t &runningSettings) {
+  if (!lcdNeedsRestore() || myNex.currentPageId < 0) return false;
+  // Wait for a page notification after splash, then retry sparingly if
+  // communication is still unreliable.
+  constexpr uint32_t retryIntervalMs = 1000;
+  const uint32_t now = millis();
+  static uint32_t lastAttempt = now - retryIntervalMs;
+  if (now - lastAttempt < retryIntervalMs) return false;
+  lastAttempt = now;
+
+  const uint32_t generation = myNex.readyGeneration();
+  lcdWakeUp();
+  lcdUploadCfg(runningSettings);
+  if (myNex.readyGeneration() != generation) return false;
+  myNex.writeStr("page home");
+  const uint32_t selected = myNex.readNumber("pId");
+  if (myNex.readyGeneration() != generation ||
+      myNex.currentPageId != static_cast<int>(NextionPage::Home) ||
+      selected != runningSettings.activeProfile + 1U) return false;
+
+  // The next page refresh may read Home's mode and visibility, but must
+  // not import the settings from whichever page preceded the reset.
+  myNex.discardPendingTouches();
+  restoredGeneration = generation;
+  lcdCurrentPageId = NextionPage::Home;
+  lcdLastCurrentPageId = NextionPage::Unknown;
+  return true;
 }
 
 void lcdWakeUp(void) {
@@ -406,7 +446,10 @@ static bool settingsReadFailed = false;
 static int readSelectedProfile();
 
 static uint32_t readSetting(const char *component) {
-  if (readingSettings && settingsReadFailed) return 0;
+  if (readingSettings && (settingsReadFailed || lcdNeedsRestore())) {
+    settingsReadFailed = true;
+    return 0;
+  }
   const uint32_t value = myNex.readNumber(component);
   if (value == UINT32_MAX && readingSettings) settingsReadFailed = true;
   return value == UINT32_MAX ? 0 : value;
@@ -530,7 +573,7 @@ void lcdFetchTemp(eepromValues_t::profile_t &profile) {
 * the currently selected profile on the screen.
 */
 bool lcdFetchCurrentProfile(eepromValues_t &destination) {
-  if (readingSettings) return false;
+  if (readingSettings || lcdNeedsRestore()) return false;
   readingSettings = true;
   settingsReadFailed = false;
   eepromValues_t settings = destination;
@@ -551,7 +594,7 @@ bool lcdFetchCurrentProfile(eepromValues_t &destination) {
   lcdFetchDoseSettings(*profile);
   lcdFetchTemp(*profile);
   readingSettings = false;
-  if (settingsReadFailed) return false;
+  if (settingsReadFailed || lcdNeedsRestore()) return false;
   destination = settings;
   return true;
 }
@@ -625,6 +668,7 @@ void lcdFetchSystem(eepromValues_t &settings) {
 }
 
 void lcdFetchLed(eepromValues_t &settings) {
+  if (lcdNeedsRestore()) return;
   // Led Settings
   const uint32_t ledNum = myNex.readNumber("ledNum");
   if (ledNum == UINT32_MAX) {
@@ -635,7 +679,7 @@ void lcdFetchLed(eepromValues_t &settings) {
 }
 
 bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfile) {
-  if (readingSettings || targetProfile < 0 || targetProfile >= MAX_PROFILES) return false;
+  if (readingSettings || lcdNeedsRestore() || targetProfile < 0 || targetProfile >= MAX_PROFILES) return false;
   readingSettings = true;
   settingsReadFailed = false;
   eepromValues_t settings = destination;
@@ -672,7 +716,7 @@ bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfi
       break;
   }
   readingSettings = false;
-  if (settingsReadFailed) return false;
+  if (settingsReadFailed || lcdNeedsRestore()) return false;
   destination = settings;
   return true;
 }
@@ -681,6 +725,7 @@ static int readSelectedProfile() {
   uint32_t pId = 0;
   int attempts = 2;
   do {
+    if (lcdNeedsRestore()) return -1;
     if (attempts-- <= 0) {
       lcdShowPopup((String("getProfile rekt: ") + pId).c_str());
       return -1;
@@ -691,7 +736,7 @@ static int readSelectedProfile() {
 }
 
 int lcdGetSelectedProfile(void) {
-  return readingSettings ? -1 : readSelectedProfile();
+  return readingSettings || lcdNeedsRestore() ? -1 : readSelectedProfile();
 }
 
 bool lcdGetPreinfusionFlowState(void) {
@@ -709,7 +754,7 @@ bool lcdGetTransitionFlowState(void) {
 int lcdGetManualFlowVol(void) {
   // bM.h0 is page-local. Another page can have a different slider named h0.
   constexpr int manualPage = static_cast<int>(NextionPage::BrewManual);
-  if (myNex.currentPageId != manualPage) return -1;
+  if (lcdNeedsRestore() || myNex.currentPageId != manualPage) return -1;
   const uint32_t flow = myNex.readNumber("h0.val");
   // The installed slider ranges from 0 to 130. Reject out-of-range values
   // instead of clamping them to maximum pump demand.
@@ -728,6 +773,7 @@ void lcdUpdateHomeScreenScalesEnabled(bool &enabled) {
 }
 
 int lcdGetSelectedOperationalMode(void) {
+  if (lcdNeedsRestore()) return -1;
   const uint32_t mode = myNex.readNumber("modeSelect");
   return mode <= INT32_MAX ? static_cast<int>(mode) : -1;
 }
