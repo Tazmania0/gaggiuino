@@ -49,6 +49,21 @@ SmithPredictor heaterControl(&pidInput,&pidOutput,&pidSetpoint, 0,0,0,(QuickPID:
 
 // A sensor or fill fault requires a restart so an active switch cannot resume a shot.
 static bool controlFault = false;
+static bool pageRefreshPending = false;
+
+static bool machineOperationInProgress() {
+  #ifdef EXTRA_OPTIONS
+  if (systemState.auxPumpAction) return true;
+  #endif
+  return brewActive || currentState.brewSwitchState ||
+         currentState.steamSwitchState || currentState.hotWaterSwitchState;
+}
+
+static bool configurationActionBusy() {
+  // Touch handlers also check the pins because some switch samples still
+  // describe the previous control iteration.
+  return machineOperationInProgress() || brewState() || steamState() || waterPinState();
+}
 
 #ifdef HAVE_PID
 static void setHeaterPwm(uint16_t on, uint16_t off) {
@@ -202,7 +217,7 @@ void loop(void) {
     return;
   }
   sensorReadSteamSwitch();
-  if (lcdCurrentPageId != lcdLastCurrentPageId) pageValuesRefresh();
+  if (pageRefreshPending || lcdCurrentPageId != lcdLastCurrentPageId) pageValuesRefresh();
   lcdListen();
   sensorsRead();
   if (controlFault) return;
@@ -484,6 +499,14 @@ static void refreshRunningPageSettings(NextionPage page) {
 }
 
 static void pageValuesRefresh() {
+  // Keep the operating mode and profile phases stable until the running
+  // operation has stopped. At startup this also builds the initial profile.
+  if (systemState.startupInitFinished && machineOperationInProgress()) {
+    pageRefreshPending = true;
+    return;
+  }
+  pageRefreshPending = false;
+
   // Read the page being left, except when returning to edited values from the
   // numeric keyboard or leaving the LED page, which is polled separately.
   const NextionPage settingsPage =
@@ -702,17 +725,7 @@ static void lcdRefresh(void) {
 //###################################____SAVE_BUTTON____#######################################
 //#############################################################################################
 static bool eepromActionAllowed() {
-  // Cached inputs cover an operation still winding down. Read the pins
-  // too because touch handling runs before the next sensor update.
-  const bool busy = !systemState.startupInitFinished || brewActive ||
-                    currentState.brewSwitchState || currentState.steamSwitchState ||
-                    currentState.hotWaterSwitchState || brewState() ||
-                    steamState() || waterPinState();
-  #ifdef EXTRA_OPTIONS
-  if (!busy && !systemState.auxPumpAction) return true;
-  #else
-  if (!busy) return true;
-  #endif
+  if (systemState.startupInitFinished && !configurationActionBusy()) return true;
   // A popup would navigate away from the active screen.
   LOG_INFO("Nextion EEPROM action rejected while machine is busy");
   return false;
@@ -747,8 +760,13 @@ void tryEepromWrite(const eepromValues_t &eepromValues) {
 }
 
 bool lcdSwitchActiveToStoredProfile(const eepromValues_t & storedSettings) {
+  if (configurationActionBusy()) {
+    LOG_INFO("Nextion profile change rejected while machine is busy");
+    return false;
+  }
   const int selected = lcdGetSelectedProfile();
-  if (selected < 0) return false;
+  // A physical operation may have been requested while waiting for pId.
+  if (selected < 0 || configurationActionBusy()) return false;
   runningCfg.activeProfile = selected;
   ACTIVE_PROFILE(runningCfg) = storedSettings.profiles[runningCfg.activeProfile];
 //TODO switch PowerProfile
