@@ -707,8 +707,15 @@ bool lcdGetTransitionFlowState(void) {
 }
 
 int lcdGetManualFlowVol(void) {
+  // bM.h0 is page-local. Another page can have a different slider named h0.
+  constexpr int manualPage = static_cast<int>(NextionPage::BrewManual);
+  if (myNex.currentPageId != manualPage) return -1;
   const uint32_t flow = myNex.readNumber("h0.val");
-  return flow <= INT32_MAX ? static_cast<int>(flow) : 0;
+  // The installed slider ranges from 0 to 130. Reject out-of-range values
+  // instead of clamping them to maximum pump demand.
+  constexpr uint32_t maxSliderValue = 130;
+  if (myNex.currentPageId != manualPage || flow > maxSliderValue) return -1;
+  return static_cast<int>(flow);
 }
 
 void lcdUpdateHomeScreenScalesEnabled(bool &enabled) {

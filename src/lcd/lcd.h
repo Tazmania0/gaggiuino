@@ -53,6 +53,7 @@ void lcdUpdateHomeScreenScalesEnabled(bool &enabled);
 void lcdShowZeroCrossRate();
 #endif
 int lcdGetSelectedOperationalMode(void);
+// Manual slider value in tenths of a milliliter per second, or -1 if invalid.
 int lcdGetManualFlowVol(void);
 int lcdGetDescaleCycle(void);
 

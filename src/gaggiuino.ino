@@ -1116,11 +1116,15 @@ static void profiling(void) {
 }
 
 static void manualFlowControl(void) {
-  if (brewActive) {
+  const int flowTenths = brewActive ? lcdGetManualFlowVol() : -1;
+  // The physical switch may have been released while waiting for the HMI.
+  if (brewActive && !brewState()) brewActive = false;
+
+  if (brewActive && flowTenths >= 0) {
     openValve();
-    float flow_reading = lcdGetManualFlowVol() / 10.f ;
-    setPumpFlow(flow_reading, 0.f, currentState);
+    setPumpFlow(flowTenths / 10.0f, 0.f, currentState);
   } else {
+    // Missing or invalid flow commands must stop pumping.
     setPumpOff();
     closeValve();
   }
