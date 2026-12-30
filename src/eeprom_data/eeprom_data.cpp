@@ -207,11 +207,11 @@ static bool hasUsableControlSettings(const eepromValues_t &values) {
   return true;
 }
 
-bool eepromWrite(eepromValues_t eepromValuesNew) {
+EepromWriteResult eepromWrite(const eepromValues_t &eepromValuesNew) {
   const char* errMsg = "Data out of range";
   if (!hasUsableControlSettings(eepromValuesNew)) {
     LOG_ERROR(errMsg);
-    return false;
+    return EepromWriteResult::InvalidValues;
   }
   /* Check various profile array values */
   for (int i = 0; i < MAX_PROFILES; i++) {
@@ -223,7 +223,7 @@ bool eepromWrite(eepromValues_t eepromValuesNew) {
       || eepromValuesNew.profiles[i].setpoint < 1)
     {
       LOG_ERROR(errMsg);
-      return false;
+      return EepromWriteResult::InvalidValues;
     }
   }
   /* Check various global values */
@@ -255,74 +255,60 @@ bool eepromWrite(eepromValues_t eepromValuesNew) {
     )
   {
     LOG_ERROR(errMsg);
-    return false;
+    return EepromWriteResult::InvalidValues;
   }
 
-  int16_t count = 0;
-  count = sizeof(eepromValuesNew);
+  // Keep the existing on-flash layout and publish the candidate to RAM only
+  // after flash confirms each changed halfword.
+  eepromMetadata_t candidate;
+  memcpy(&candidate, &eepromMetadata, sizeof(candidate));
+  if (memcmp(&candidate.values, &eepromValuesNew, sizeof(eepromValuesNew)) != 0) {
+    memcpy(&candidate.values, &eepromValuesNew, sizeof(eepromValuesNew));
+    candidate.version = EEPROM_DATA_VERSION;
+    candidate.timestamp = millis();
+    candidate.versionTimestampXOR = candidate.timestamp ^ candidate.version;
+  }
 
-  /* Check if new and old data is equal*/
-  //memcmp ? maybe
-  {
-    const uint8_t* newDataC, * oldDataC;
-    newDataC = (uint8_t*)&eepromValuesNew;
-    oldDataC = (uint8_t*)&eepromMetadata + offsetof(eepromMetadata_t, values);
-    bool equal = true;
-    for (int i = 0; i < count;i++, newDataC++, oldDataC++)
-    {
-      if (*newDataC != *oldDataC)
-      {
-        equal = false;
-        break;
+  static_assert(sizeof(candidate) % sizeof(uint16_t) == 0, "EEPROM layout must contain whole halfwords");
+  const auto *candidateBytes = reinterpret_cast<const uint8_t*>(&candidate);
+  const auto *cachedBytes = reinterpret_cast<const uint8_t*>(&eepromMetadata);
+
+  // The cache can only skip flash reads after a successful save. A failed
+  // write can leave a partial update, so the next attempt checks every word.
+  static bool cacheVerified = false;
+  const bool useCache = cacheVerified;
+  cacheVerified = false;
+  for (uint16_t address = 0; address < sizeof(candidate) / sizeof(uint16_t); ++address) {
+    const size_t offset = address * sizeof(uint16_t);
+    uint16_t expected;
+    memcpy(&expected, candidateBytes + offset, sizeof(expected));
+    uint16_t stored;
+    if (useCache) {
+      memcpy(&stored, cachedBytes + offset, sizeof(stored));
+      if (stored == expected) continue;
+    } else {
+      const uint16_t status = EEPROM.read(address, &stored);
+      if (status == EEPROM_OK && stored == expected) continue;
+      if (status != EEPROM_OK && status != EEPROM_BAD_ADDRESS) {
+        LOG_ERROR("EEPROM read failed at %u (status %u)", unsigned(address), unsigned(status));
+        return EepromWriteResult::StorageError;
       }
     }
-    if (equal) return true;
-  }
 
-  /* Saving the values struct + validation and versioning metadata */
-  eepromMetadata.version = EEPROM_DATA_VERSION;
-  eepromMetadata.timestamp = millis();
-  eepromMetadata.versionTimestampXOR = eepromMetadata.timestamp ^ eepromMetadata.version;
-
-  /* Update of existing data*/
-  count = sizeof(eepromMetadata); //size of metadata object
-  uint16_t *eepromMetadataP = (uint16_t*)&eepromMetadata; //pointer of half word to metadata object
-  uint16_t offset = 0;
-  uint16_t* newEepromValues = (uint16_t*)&eepromValuesNew; //pointer of half word to values object
-  uint16_t valuesoffset = offsetof(eepromMetadata_t, values) / 2;  //start position of EEPROM values in metadata object
-  uint16_t valuesoffsetEnd = offsetof(eepromMetadata_t, versionTimestampXOR) / 2; //end of EEPROM values in metadata object
-
-  /*maybe this check unnecessary because of structure alignment */
-#if 0
-  uint16_t* newData;
-  if (count % 2) //odd size of struct
-  {
-    if (((uint8_t*)newData + count - 1) != ((uint8_t*)oldData + count - 1))
-      //update is neccessary 
-      EEPROM.update(offset + count / 2, (uint16_t) * ((uint8_t*)newData + count - 1)); //pointer to last address of structure
-    count--;
-  }
-#endif
-
-  for (; count; count = count - 2, ++offset)
-  {
-    if ((offset >= (valuesoffset)) && (offset < (valuesoffsetEnd)))
-    {
-      if (*eepromMetadataP != *newEepromValues) //check eeprom values modification
-      {
-        EEPROM.write(offset, *newEepromValues);
-      }
-      newEepromValues++;
+    const uint16_t status = EEPROM.write(address, expected);
+    if (status != EEPROM_OK && status != FLASH_COMPLETE) {
+      LOG_ERROR("EEPROM write failed at %u (status %u)", unsigned(address), unsigned(status));
+      return EepromWriteResult::StorageError;
     }
-    else // update metadata 
-    {
-      EEPROM.update(offset, *eepromMetadataP);
+    if (EEPROM.read(address, &stored) != EEPROM_OK || stored != expected) {
+      LOG_ERROR("EEPROM verification failed at %u", unsigned(address));
+      return EepromWriteResult::StorageError;
     }
-    eepromMetadataP++;
   }
-  eepromMetadata.values = eepromValuesNew;
 
-  return true;
+  memcpy(&eepromMetadata, &candidate, sizeof(candidate));
+  cacheVerified = true;
+  return EepromWriteResult::Saved;
 }
 
 void eepromInit(void) {

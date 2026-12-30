@@ -151,7 +151,8 @@ struct eepromValues_t {
 };
 
 void eepromInit(void);
-bool eepromWrite(eepromValues_t);
+enum class EepromWriteResult { Saved, InvalidValues, StorageError };
+EepromWriteResult eepromWrite(const eepromValues_t &values);
 struct eepromValues_t eepromGetDefaultValues(void);
 struct eepromValues_t eepromGetCurrentValues(void);
 
