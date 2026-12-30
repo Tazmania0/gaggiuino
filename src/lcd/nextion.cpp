@@ -610,15 +610,17 @@ void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
 }
 
 void lcdFetchDoseSettings(eepromValues_t::profile_t &profile) {
-  // DOse settings
   #ifndef USE_NEXTION_FLAGS
-  profile.stopOnWeightState              = readSetting("shotState");
+  profile.stopOnWeightState = readSettingInRange("shotState", 0, 1);
   #else
-  profile.stopOnWeightState              = CHECK_BIT_VAL(readSetting("flags"),NextionFlags::stopOnWeightState);
+  profile.stopOnWeightState = CHECK_BIT_VAL(readSetting("flags"), NextionFlags::stopOnWeightState);
   #endif
-  profile.shotDose                       = readSetting("dS.numDose.val") / 10.f;
-  profile.shotStopOnCustomWeight         = readSetting("dS.numDoseForced.val") / 10.f;
-  profile.shotPreset                     = readSetting("shotPreset");
+  // XFloat replies encode signed tenths of a gram. Reject negative entries
+  // before scaling so they cannot become unreachable stop-on-weight targets.
+  profile.shotDose = readSettingInRange("dS.numDose.val", 0, INT32_MAX) / 10.f;
+  profile.shotStopOnCustomWeight = readSettingInRange("dS.numDoseForced.val", 0, INT32_MAX) / 10.f;
+  // Zero is the unset preset. The four ratio buttons send 1 through 4.
+  profile.shotPreset = static_cast<uint16_t>(readSettingInRange("shotPreset", 0, 4));
 }
 
 void lcdFetchTemp(eepromValues_t::profile_t &profile) {
