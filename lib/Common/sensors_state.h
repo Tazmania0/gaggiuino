@@ -18,7 +18,8 @@ enum  flowstart
   Normal = 1u,
   PressureTarget = 2u,        //pressure target reached after PI
   WaterInShot = 3u,           //enought water have been filled in basket
-  PressureChangeSpeed = 4u,   //pressure rising fast enought 
+  PressureChangeSpeed = 4u,   //pressure rising fast enought
+                              // V2 discounts the pressure rise expected from increasing inlet flow.
   HydralicPower = 5u,          //hydraulic power rising fast enought
   forced = 6u                 // output flow started no other conditions  met
 };

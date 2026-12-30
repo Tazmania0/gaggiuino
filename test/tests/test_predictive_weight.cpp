@@ -2,6 +2,7 @@
 #include <cmath>
 #include <profiling_phases.h>
 #include <sensors_state.h>
+#include <gaggia_v2_pressure_rise.h>
 #include <gaggia_v2_valve.h>
 
 constexpr float gaggiaV2CrossSectionalArea = 0.0026f;
@@ -491,7 +492,48 @@ void test_gaggia_v2_predictive_weight_tracks_compact_extra_puck_values(void) {
     TEST_ASSERT_TRUE((int)roundf(fabsf(pw.truePuckResistance) * 1000.0f) <= 30);
 }
 
+void test_gaggia_v2_pressure_rise_starts_after_six_intervals(void) {
+    GaggiaV2PressureRise detector;
+    const float flow = 1.6f;
+    const float valveDrop = gaggiaV2ValvePressure(flow);
+    for (int i = 0; i < 6; ++i) {
+        TEST_ASSERT_FALSE(detector.update(true, 6.4f + 0.03f * i, flow, valveDrop));
+    }
+    TEST_ASSERT_TRUE(detector.update(true, 6.58f, flow, valveDrop));
+}
+
+void test_gaggia_v2_pressure_rise_rejects_flow_changes(void) {
+    GaggiaV2PressureRise detector;
+    for (int i = 0; i < 8; ++i) {
+        const float flow = 1.0f + 0.1f * i;
+        const float valveDrop = gaggiaV2ValvePressure(flow);
+        TEST_ASSERT_FALSE(detector.update(true, valveDrop + 0.5f * flow, flow, valveDrop));
+    }
+    detector.reset();
+    for (int i = 0; i < 8; ++i) {
+        const float flow = 2.0f - 0.1f * i;
+        TEST_ASSERT_FALSE(detector.update(true, 7.0f, flow, gaggiaV2ValvePressure(flow)));
+    }
+}
+
+void test_gaggia_v2_pressure_rise_requires_uninterrupted_samples(void) {
+    GaggiaV2PressureRise detector;
+    const float flow = 2.0f;
+    const float valveDrop = gaggiaV2ValvePressure(flow);
+    TEST_ASSERT_FALSE(detector.update(true, 6.5f, flow, valveDrop));
+    TEST_ASSERT_FALSE(detector.update(true, 6.7f, flow, valveDrop));
+    TEST_ASSERT_FALSE(detector.update(true, 6.7f, flow, valveDrop));
+    for (int i = 1; i <= 5; ++i) {
+        TEST_ASSERT_FALSE(detector.update(true, 6.7f + 0.03f * i, flow, valveDrop));
+    }
+    TEST_ASSERT_FALSE(detector.update(false, 6.88f, flow, valveDrop));
+    TEST_ASSERT_FALSE(detector.update(true, 6.91f, flow, valveDrop));
+}
+
 void runAllPredictiveWeightTests(void) {
+    RUN_TEST(test_gaggia_v2_pressure_rise_starts_after_six_intervals);
+    RUN_TEST(test_gaggia_v2_pressure_rise_rejects_flow_changes);
+    RUN_TEST(test_gaggia_v2_pressure_rise_requires_uninterrupted_samples);
     RUN_TEST(test_predictive_weight_output_flow_detection);
     RUN_TEST(test_predictive_weight_puck_resistance_calculation);
     RUN_TEST(test_predictive_weight_puck_resistance_zero_pressure);

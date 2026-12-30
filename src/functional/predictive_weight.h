@@ -12,6 +12,7 @@ constexpr float dynamicViscosity = 0.0002964f; // avg water dynamic viscosity at
 bool predictiveTargetReached = false;
 int predictivePreinfusionFinishedCheck = 0.f;
 #ifdef HAVE_GAGGIA_V2
+#include "gaggia_v2_pressure_rise.h"
 #include "gaggia_v2_valve.h"
 constexpr uint8_t GAGGIA_V2_RESISTANCE_STABLE_SAMPLES = 6u; // 300 ms at REFRESH_FLOW_EVERY.
 #ifndef G2VALVE_PRESSURE
@@ -36,6 +37,7 @@ private:
   // A resistance sample can observe output before the puck/headspace has taken dose + 5 ml.
   bool predictiveWeightStarted;
   uint8_t resistanceStableSamples;
+  GaggiaV2PressureRise pressureRise;
   #endif
 
 public:
@@ -107,16 +109,20 @@ public:
     }
 
     if (outputFlowStarted) {
+      if (predictiveWeightStarted) return;
       const float waterAfterMushroom = max(state.waterPumped - waterPumpedOffset, 0.0f);
       const float volumeFlowStart = ACTIVE_PROFILE(cfg).shotDose + 5.0f;
       #ifdef EXTRA_PUCK_DATA
-      if (!predictiveWeightStarted) state.waterPumpedInShot = waterAfterMushroom;
+      state.waterPumpedInShot = waterAfterMushroom;
       #endif
       // A pressure-target transition has observed outlet flow but is not a reliable V2
       // extraction start. Keep its existing dose + headspace fill requirement. A normal
       // (status 1) hydraulic-resistance start enables predictiveWeightStarted directly below.
-      if (waterAfterMushroom > volumeFlowStart) predictiveWeightStarted = true;
-      return;
+      // The pressure-rise condition (status 4) can also start weighing while waiting for fill volume.
+      if (waterAfterMushroom > volumeFlowStart) {
+        predictiveWeightStarted = true;
+        return;
+      }
     }
     #else
     if (isForceStarted || outputFlowStarted || state.waterPumped >= 65.f) {
@@ -211,6 +217,18 @@ public:
        predictiveWeightStarted = true;
        return;
     }
+
+    const bool pressureRiseEligible = validHydraulicSample && waterAfterMushroom >= resistanceStartVolume;
+    if (pressureRise.update(pressureRiseEligible, state.smoothedPressure, state.smoothedPumpFlow, valveDrop)) {
+      #ifdef EXTRA_PUCK_DATA
+      state.flowstartCondition = flowstart::PressureChangeSpeed;
+      state.flowStartWaterPumped = waterAfterMushroom;
+      #endif
+      outputFlowStarted = true;
+      predictiveWeightStarted = true;
+      return;
+    }
+    if (outputFlowStarted) return; // A pressure-target transition is already latched.
     #endif
 
     /* ::OBSERVATIONS::
@@ -335,6 +353,7 @@ public:
     initialFillupFinished = false;
     predictiveWeightStarted = false;
     resistanceStableSamples = 0u;
+    pressureRise.reset();
     #endif
   }
 
@@ -349,6 +368,7 @@ public:
     initialFillupFinished = false;
     predictiveWeightStarted = false;
     resistanceStableSamples = 0u;
+    pressureRise.reset();
     #endif
     #ifdef EXTRA_PUCK_DATA
     state.flowstartCondition = flowstart::noflow;
