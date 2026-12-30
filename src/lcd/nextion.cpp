@@ -553,7 +553,8 @@ void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
     profile.tfProfileStart = readSetting("tp.tStart.val") / 10.f;
     profile.tfProfileEnd = readSetting("tp.tEnd.val") / 10.f;
     profile.tfProfileHold = readSetting("tp.tHold.val");
-    profile.tfProfileHoldLimit = readSetting("tp.tLim.val") / 10.f;
+    // The hold phase has its own pressure limit, in tenths of a bar.
+    profile.tfProfileHoldLimit = readSetting("tp.hLim.val") / 10.f;
     profile.tfProfileSlope = readSetting("tp.tSlope.val");
     profile.tfProfileSlopeShape = readSetting("paCrv");
     profile.tfProfilingPressureRestriction = readSetting("tp.tLim.val") / 10.f;
