@@ -297,13 +297,11 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues) {
   #ifndef USE_NEXTION_FLAGS
   myNex.writeNum("shotState", ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState);
   #else
- // lcdWakeUp();
-  uint32_t flags = myNex.readNumber("flags");
-  // The other dose fields are independent of this read-modify-write.
-  if (flags != UINT32_MAX) {
-    ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState ?  SET_BIT_VAL(flags,NextionFlags::stopOnWeightState): CLEAR_BIT_VAL(flags,NextionFlags::stopOnWeightState);
-    myNex.writeNum("flags",flags);
-  }
+  // Change only the stop-on-weight bit on the display. This preserves other
+  // flags and avoids losing the update when a get reply is missing.
+  static_assert(NextionFlags::stopOnWeightState == 1, "Stop-on-weight masks assume bit one");
+  myNex.writeStr(ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState
+                  ? "flags|=0x00000002" : "flags&=0xFFFFFFFD");
   #endif
   myNex.writeNum("dS.numDose.val", ACTIVE_PROFILE(eepromCurrentValues).shotDose * 10.f);
   myNex.writeNum("shotPreset", ACTIVE_PROFILE(eepromCurrentValues).shotPreset);
