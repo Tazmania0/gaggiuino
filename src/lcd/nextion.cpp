@@ -302,9 +302,12 @@ void lcdUploadCfg(eepromValues_t &eepromCurrentValues) {
   myNex.writeNum("sT.prT.val", eepromCurrentValues.Preheat / 1000);
   #endif
   myNex.writeNum("sP.n1.val", eepromCurrentValues.lcdSleep);
-  myNex.writeNum("sP.lc1.val", eepromCurrentValues.scalesF1);
-  myNex.writeNum("sP.lc2.val", eepromCurrentValues.scalesF2);
-  myNex.writeNum("sP.pump_zero.val", eepromCurrentValues.pumpFlowAtZero * 10000.f);
+  // Send signed decimal literals for the Nextion Number fields.
+  myNex.writeStr(String("sP.lc1.val=") + eepromCurrentValues.scalesF1);
+  myNex.writeStr(String("sP.lc2.val=") + eepromCurrentValues.scalesF2);
+  // Round to the nearest XFloat unit to preserve the value on a save round trip.
+  myNex.writeNum("sP.pump_zero.val",
+                static_cast<uint32_t>(eepromCurrentValues.pumpFlowAtZero * Calibration::pumpFlowUnits + 0.5f));
 
   char tmp[13];
   uint16_t writecnt = 0;
@@ -448,19 +451,27 @@ void uploadPageCfg(eepromValues_t &eepromCurrentValues, SystemState &sys) {
   }
 }
 
-// The pinned EasyNextion library reports read failure as UINT32_MAX.
 static bool readingSettings = false;
 static bool settingsReadFailed = false;
 static int readSelectedProfile();
 
-static uint32_t readSetting(const char *component) {
+static bool tryReadSetting(const char *component, uint32_t &value) {
   if (readingSettings && (settingsReadFailed || lcdNeedsRestore())) {
     settingsReadFailed = true;
-    return 0;
+    return false;
   }
-  const uint32_t value = myNex.readNumber(component);
-  if (value == UINT32_MAX && readingSettings) settingsReadFailed = true;
-  return value == UINT32_MAX ? 0 : value;
+  if (myNex.readNumber(component, value)) return true;
+  if (readingSettings) settingsReadFailed = true;
+  return false;
+}
+
+static uint32_t readSetting(const char *component) {
+  uint32_t value;
+  if (!tryReadSetting(component, value)) return 0;
+  if (value != UINT32_MAX) return value;
+  // Retain the existing all-bits-set rejection for unsigned settings.
+  if (readingSettings) settingsReadFailed = true;
+  return 0;
 }
 
 static uint32_t readSettingInRange(const char *component, uint32_t minValue, uint32_t maxValue) {
@@ -472,6 +483,17 @@ static uint32_t readSettingInRange(const char *component, uint32_t minValue, uin
     return 0;
   }
   return value;
+}
+
+static int32_t readScaleFactor(const char *component) {
+  uint32_t raw;
+  if (!tryReadSetting(component, raw)) return 0;
+  // Interpret the same four reply bytes as a signed Nextion Number.
+  int32_t value;
+  memcpy(&value, &raw, sizeof(value));
+  if (Calibration::validScaleFactor(value)) return value;
+  settingsReadFailed = true;
+  return 0;
 }
 
 static float readProfilePressure(const char *component) {
@@ -691,9 +713,10 @@ void lcdFetchSystem(eepromValues_t &settings) {
   settings.CoolingDown                    = CHECK_BIT_VAL(readSetting("flags"),NextionFlags::CoolDown);
   #endif
   #endif
-  settings.scalesF1                       = readSetting("sP.lc1.val");
-  settings.scalesF2                       = readSetting("sP.lc2.val");
-  settings.pumpFlowAtZero                 = readSetting("sP.pump_zero.val") / 10000.f;
+  settings.scalesF1 = readScaleFactor("sP.lc1.val");
+  settings.scalesF2 = readScaleFactor("sP.lc2.val");
+  const uint32_t pumpFlow = readSettingInRange("sP.pump_zero.val", Calibration::pumpFlowMin, Calibration::pumpFlowMax);
+  settings.pumpFlowAtZero = static_cast<float>(pumpFlow) / Calibration::pumpFlowUnits;
 }
 
 void lcdFetchLed(eepromValues_t &settings) {

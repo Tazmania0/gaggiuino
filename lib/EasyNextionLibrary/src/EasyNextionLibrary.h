@@ -15,6 +15,8 @@ public:
   void writeStr(String command, String text = "cmd");
   void NextionListen();
   uint32_t readNumber(String component);
+  // Distinguish transport errors from a valid reply with all bits set.
+  bool readNumber(const String &component, uint32_t &value);
   bool startNumberRead(const char *component, uint32_t timeoutMs);
   bool takeNumberResult(uint32_t &value);
   void cancelNumberRead();

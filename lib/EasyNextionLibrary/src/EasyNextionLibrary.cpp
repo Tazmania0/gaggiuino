@@ -188,7 +188,14 @@ void EasyNex::cancelNumberRead() {
 }
 
 uint32_t EasyNex::readNumber(String component) {
-  return request(component, Frame::Number) ? parser.number() : UINT32_MAX;
+  uint32_t value;
+  return readNumber(component, value) ? value : UINT32_MAX;
+}
+
+bool EasyNex::readNumber(const String &component, uint32_t &value) {
+  if (!request(component, Frame::Number)) return false;
+  value = parser.number();
+  return true;
 }
 
 String EasyNex::readStr(String component) {

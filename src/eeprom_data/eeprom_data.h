@@ -150,6 +150,23 @@ struct eepromValues_t {
   #endif //PREDICTIVE_POWER
 };
 
+namespace Calibration {
+constexpr int32_t scaleFactorLimit = 20000;
+constexpr uint32_t pumpFlowUnits = 10000;
+constexpr uint32_t pumpFlowMin = 2100;
+constexpr uint32_t pumpFlowMax = 3100;
+
+inline bool validScaleFactor(int32_t value) {
+  // Both polarities are valid. A zero factor leaves HX711 readings unscaled.
+  return value != 0 && value >= -scaleFactorLimit && value <= scaleFactorLimit;
+}
+
+inline bool validPumpFlow(float value) {
+  return value >= static_cast<float>(pumpFlowMin) / pumpFlowUnits &&
+         value <= static_cast<float>(pumpFlowMax) / pumpFlowUnits;
+}
+}
+
 void eepromInit(void);
 enum class EepromWriteResult { Saved, InvalidValues, StorageError };
 EepromWriteResult eepromWrite(const eepromValues_t &values);

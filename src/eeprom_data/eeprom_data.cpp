@@ -310,10 +310,9 @@ EepromWriteResult eepromWrite(const eepromValues_t &eepromValuesNew) {
     || eepromValuesNew.steamSetPoint > 165
     || eepromValuesNew.mainDivider < 1
     || eepromValuesNew.brewDivider < 1
-    || eepromValuesNew.pumpFlowAtZero < 0.210f
-    || eepromValuesNew.pumpFlowAtZero > 0.310f
-    || eepromValuesNew.scalesF1 < -20000
-    || eepromValuesNew.scalesF2 > 20000
+    || !Calibration::validPumpFlow(eepromValuesNew.pumpFlowAtZero)
+    || !Calibration::validScaleFactor(eepromValuesNew.scalesF1)
+    || !Calibration::validScaleFactor(eepromValuesNew.scalesF2)
     #ifdef HAVE_PID
     || eepromValuesNew.bDelay > 100
     || eepromValuesNew.bTimeConstant > 10000
@@ -338,6 +337,21 @@ EepromWriteResult eepromWrite(const eepromValues_t &eepromValuesNew) {
   }
 
   return persistEepromSettings(eepromValuesNew) ? EepromWriteResult::Saved : EepromWriteResult::StorageError;
+}
+
+static void restoreInvalidCalibration(eepromValues_t &values) {
+  const bool validF1 = Calibration::validScaleFactor(values.scalesF1);
+  const bool validF2 = Calibration::validScaleFactor(values.scalesF2);
+  const bool validPump = Calibration::validPumpFlow(values.pumpFlowAtZero);
+  if (validF1 && validF2 && validPump) return;
+
+  // Older saves could contain an invalid calibration. Preserve the rest of
+  // the loaded settings and restore only the affected fields before use.
+  const eepromValues_t defaults = getEepromDefaults();
+  if (!validF1) values.scalesF1 = defaults.scalesF1;
+  if (!validF2) values.scalesF2 = defaults.scalesF2;
+  if (!validPump) values.pumpFlowAtZero = defaults.pumpFlowAtZero;
+  LOG_ERROR("Invalid EEPROM calibration restored to defaults");
 }
 
 void eepromInit(void) {
@@ -370,6 +384,8 @@ void eepromInit(void) {
     LOG_ERROR("SECU_CHECK FAILED! Applying defaults! eepromMetadata.version=%d", version);
     eepromMetadata.values = getEepromDefaults();
     defaultData = true;
+  } else {
+    restoreInvalidCalibration(eepromMetadata.values);
   }
 
   if (!readSuccess || version != EEPROM_DATA_VERSION) {
