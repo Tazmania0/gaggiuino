@@ -25,6 +25,7 @@ void test_pid_compute_with_temperature_below_setpoint(void) {
     pidSetpoint_gaggiuino = 93.0f;
     pidInput_gaggiuino = 70.0f; // Below setpoint
 
+    heaterControl.SetMode(QuickPID::Control::timer);
     bool result = heaterControl.Compute();
     TEST_ASSERT_TRUE(result);
 }

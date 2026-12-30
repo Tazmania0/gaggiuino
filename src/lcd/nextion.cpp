@@ -35,50 +35,35 @@ uint32_t lcdEncodeLedSettings(bool state, bool disco, uint8_t r, uint8_t g, uint
   return code;
 }
 
-void lcdInit(void) {
+bool lcdInit(void) {
   myNex.begin(115200);
   //try to send reset command first
   // myNex.writeStr("rest");
 
-  while (!lcdCheckSerialInit("\x88\xFF\xFF\xFF", 4)) {
-    LOG_VERBOSE("Connecting to Nextion LCD...");
-    delay(5);
+  if (!lcdCheckSerialInit("\x88\xFF\xFF\xFF", 4)) {
+    // A cold or already-running display may need one reset to send its startup frame.
+    myNex.writeStr("rest");
+    if (!lcdCheckSerialInit("\x88\xFF\xFF\xFF", 4)) return false;
   }
   myNex.writeStr("splash.build_version.txt", AUTO_VERSION);
   lcdCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
   lcdLastCurrentPageId = static_cast<NextionPage>(myNex.currentPageId);
+  return true;
 }
 
 bool lcdCheckSerialInit(const char* expectedOutput, size_t expectedLen) {
   size_t receivedLen = 0;
-  uint32_t timeout = millis() + 2000;
-  bool reset = false;
-  while (receivedLen < expectedLen) {
-    //if 2000ms timeout expires and no valid bytes received try to reset Nextion
-    if ((millis() > timeout) && (!reset) && (receivedLen < 1))
-    {
-      myNex.writeStr("rest");
-      reset = true;
-    }
-    int receivedByte = myNex.readByte();
-    if (receivedByte != -1) {
-      if (receivedByte == expectedOutput[receivedLen]) {
-        receivedLen++;
-      }
-      else {
-        // Reset receivedLen if the received byte doesn't match
-        receivedLen = 0;
-        if ((millis() > timeout) && (!reset))
-        {
-          myNex.writeStr("rest");
-          reset = true;
-        }
-      }
+  const uint32_t started = millis();
+  while (millis() - started < 2000) {
+    const int receivedByte = myNex.readByte();
+    if (receivedByte < 0) continue;
+    if (receivedByte == static_cast<uint8_t>(expectedOutput[receivedLen])) {
+      if (++receivedLen == expectedLen) return true;
+    } else {
+      receivedLen = receivedByte == static_cast<uint8_t>(expectedOutput[0]) ? 1 : 0;
     }
   }
-
-  // Serial output matches expected output
-  return true;
+  return false;
 }
 
 void lcdListen(void) {
@@ -175,8 +160,11 @@ void lcdUploadProfile(eepromValues_t &eepromCurrentValues) {
   #else
  // lcdWakeUp();
   uint32_t flags = myNex.readNumber("flags");
-  ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState ?  SET_BIT_VAL(flags,NextionFlags::stopOnWeightState): CLEAR_BIT_VAL(flags,NextionFlags::stopOnWeightState);
-  myNex.writeNum("flags",flags);
+  // The other dose fields are independent of this read-modify-write.
+  if (flags != UINT32_MAX) {
+    ACTIVE_PROFILE(eepromCurrentValues).stopOnWeightState ?  SET_BIT_VAL(flags,NextionFlags::stopOnWeightState): CLEAR_BIT_VAL(flags,NextionFlags::stopOnWeightState);
+    myNex.writeNum("flags",flags);
+  }
   #endif
   myNex.writeNum("dS.numDose.val", ACTIVE_PROFILE(eepromCurrentValues).shotDose * 10.f);
   myNex.writeNum("shotPreset", ACTIVE_PROFILE(eepromCurrentValues).shotPreset);
@@ -371,115 +359,136 @@ void uploadPageCfg(eepromValues_t &eepromCurrentValues, SystemState &sys) {
   }
 }
 
+// The pinned EasyNextion library reports read failure as UINT32_MAX.
+static bool readingSettings = false;
+static bool settingsReadFailed = false;
+static int readSelectedProfile();
+
+static uint32_t readSetting(const char *component) {
+  if (readingSettings && settingsReadFailed) return 0;
+  const uint32_t value = myNex.readNumber(component);
+  if (value == UINT32_MAX && readingSettings) settingsReadFailed = true;
+  return value == UINT32_MAX ? 0 : value;
+}
+
 void lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t index /* 0-offset */) {
   String buttonElemId = String("home.qPf") + (index + 1) + ".txt";
   snprintf(profile.name, sizeof(profile.name), "%s", myNex.readStr(buttonElemId).c_str());
 }
 
 void lcdFetchPreinfusion(eepromValues_t::profile_t &profile) {
-  profile.preinfusionState = myNex.readNumber("piState");
+  profile.preinfusionState = readSetting("piState");
   profile.preinfusionFlowState = lcdGetPreinfusionFlowState();
 
   if(profile.preinfusionFlowState == 0) {
-    profile.preinfusionSec = myNex.readNumber("pi.piTime.val");
-    profile.preinfusionPressureFlowTarget = myNex.readNumber("pi.piFlow.val") / 10.f;
-    profile.preinfusionBar = myNex.readNumber("pi.piBar.val") / 10.f;
+    profile.preinfusionSec = readSetting("pi.piTime.val");
+    profile.preinfusionPressureFlowTarget = readSetting("pi.piFlow.val") / 10.f;
+    profile.preinfusionBar = readSetting("pi.piBar.val") / 10.f;
   }
   else {
-    profile.preinfusionFlowTime = myNex.readNumber("pi.piTime.val");
-    profile.preinfusionFlowVol = myNex.readNumber("pi.piFlow.val") / 10.f;
-    profile.preinfusionFlowPressureTarget = myNex.readNumber("pi.piBar.val") / 10.f;
+    profile.preinfusionFlowTime = readSetting("pi.piTime.val");
+    profile.preinfusionFlowVol = readSetting("pi.piFlow.val") / 10.f;
+    profile.preinfusionFlowPressureTarget = readSetting("pi.piBar.val") / 10.f;
   }
-  profile.preinfusionFilled = myNex.readNumber("pi.piPumped.val")*10.f;
-  profile.preinfusionPressureAbove = myNex.readNumber("piRPressure");
-  profile.preinfusionWeightAbove = myNex.readNumber("pi.piAbove.val") / 10.f;
+  profile.preinfusionFilled = readSetting("pi.piPumped.val")*10.f;
+  profile.preinfusionPressureAbove = readSetting("piRPressure");
+  profile.preinfusionWeightAbove = readSetting("pi.piAbove.val") / 10.f;
 }
 
 void lcdFetchSoak(eepromValues_t::profile_t &profile) {
   // SOAK
-  profile.soakState = myNex.readNumber("skState");
+  profile.soakState = readSetting("skState");
 
   if(profile.preinfusionFlowState == 0)
-    profile.soakTimePressure = myNex.readNumber("sk.skTime.val");
+    profile.soakTimePressure = readSetting("sk.skTime.val");
   else
-    profile.soakTimeFlow = myNex.readNumber("sk.skTime.val");
+    profile.soakTimeFlow = readSetting("sk.skTime.val");
 
-  profile.soakKeepPressure = myNex.readNumber("sk.skBar.val") / 10.f;
-  profile.soakKeepFlow = myNex.readNumber("sk.skFlow.val") / 10.f;
-  profile.soakBelowPressure = myNex.readNumber("sk.skBelow.val") / 10.f;
-  profile.soakAbovePressure = myNex.readNumber("sk.skAbv.val") / 10.f;
-  profile.soakAboveWeight = myNex.readNumber("sk.skWAbv.val") / 10.f;
+  profile.soakKeepPressure = readSetting("sk.skBar.val") / 10.f;
+  profile.soakKeepFlow = readSetting("sk.skFlow.val") / 10.f;
+  profile.soakBelowPressure = readSetting("sk.skBelow.val") / 10.f;
+  profile.soakAbovePressure = readSetting("sk.skAbv.val") / 10.f;
+  profile.soakAboveWeight = readSetting("sk.skWAbv.val") / 10.f;
   // PI -> PF
-  profile.preinfusionRamp = myNex.readNumber("sk.skRamp.val");
-  profile.preinfusionRampSlope = myNex.readNumber("skCrv");
+  profile.preinfusionRamp = readSetting("sk.skRamp.val");
+  profile.preinfusionRampSlope = readSetting("skCrv");
 }
 
 void lcdFetchBrewProfile(eepromValues_t::profile_t &profile) {
   // PROFILING
-  profile.profilingState = myNex.readNumber("ppState");
+  profile.profilingState = readSetting("ppState");
   profile.mfProfileState = lcdGetProfileFlowState();
 
   if(profile.mfProfileState == 0) {
-    profile.mpProfilingStart = myNex.readNumber("pf.pStart.val") / 10.f;
-    profile.mpProfilingFinish = myNex.readNumber("pf.pEnd.val") / 10.f;
-    profile.mpProfilingSlope = myNex.readNumber("pf.pSlope.val");
-    profile.mpProfilingSlopeShape = myNex.readNumber("pfCrv");
-    profile.mpProfilingFlowRestriction = myNex.readNumber("pf.pLim.val") / 10.f;
+    profile.mpProfilingStart = readSetting("pf.pStart.val") / 10.f;
+    profile.mpProfilingFinish = readSetting("pf.pEnd.val") / 10.f;
+    profile.mpProfilingSlope = readSetting("pf.pSlope.val");
+    profile.mpProfilingSlopeShape = readSetting("pfCrv");
+    profile.mpProfilingFlowRestriction = readSetting("pf.pLim.val") / 10.f;
   } else {
-    profile.mfProfileStart = myNex.readNumber("pf.pStart.val") / 10.f;
-    profile.mfProfileEnd = myNex.readNumber("pf.pEnd.val") / 10.f;
-    profile.mfProfileSlope = myNex.readNumber("pf.pSlope.val");
-    profile.mfProfileSlopeShape = myNex.readNumber("pfCrv");
-    profile.mfProfilingPressureRestriction = myNex.readNumber("pf.pLim.val") / 10.f;
+    profile.mfProfileStart = readSetting("pf.pStart.val") / 10.f;
+    profile.mfProfileEnd = readSetting("pf.pEnd.val") / 10.f;
+    profile.mfProfileSlope = readSetting("pf.pSlope.val");
+    profile.mfProfileSlopeShape = readSetting("pfCrv");
+    profile.mfProfilingPressureRestriction = readSetting("pf.pLim.val") / 10.f;
   }
 }
 
 void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
-  profile.tpState = myNex.readNumber("paState");
+  profile.tpState = readSetting("paState");
   profile.tpType = lcdGetTransitionFlowState();
 
   if(profile.tpType == 0) {
-    profile.tpProfilingStart = myNex.readNumber("tp.tStart.val") / 10.f;
-    profile.tpProfilingFinish = myNex.readNumber("tp.tEnd.val") / 10.f;
-    profile.tpProfilingHold = myNex.readNumber("tp.tHold.val");
-    profile.tpProfilingHoldLimit = myNex.readNumber("tp.hLim.val") / 10.f;
-    profile.tpProfilingSlope = myNex.readNumber("tp.tSlope.val");
-    profile.tpProfilingSlopeShape = myNex.readNumber("paCrv");
-    profile.tpProfilingFlowRestriction = myNex.readNumber("tp.tLim.val") / 10.f;
+    profile.tpProfilingStart = readSetting("tp.tStart.val") / 10.f;
+    profile.tpProfilingFinish = readSetting("tp.tEnd.val") / 10.f;
+    profile.tpProfilingHold = readSetting("tp.tHold.val");
+    profile.tpProfilingHoldLimit = readSetting("tp.hLim.val") / 10.f;
+    profile.tpProfilingSlope = readSetting("tp.tSlope.val");
+    profile.tpProfilingSlopeShape = readSetting("paCrv");
+    profile.tpProfilingFlowRestriction = readSetting("tp.tLim.val") / 10.f;
   } else {
-    profile.tfProfileStart = myNex.readNumber("tp.tStart.val") / 10.f;
-    profile.tfProfileEnd = myNex.readNumber("tp.tEnd.val") / 10.f;
-    profile.tfProfileHold = myNex.readNumber("tp.tHold.val");
-    profile.tfProfileHoldLimit = myNex.readNumber("tp.tLim.val") / 10.f;
-    profile.tfProfileSlope = myNex.readNumber("tp.tSlope.val");
-    profile.tfProfileSlopeShape = myNex.readNumber("paCrv");
-    profile.tfProfilingPressureRestriction = myNex.readNumber("tp.tLim.val") / 10.f;
+    profile.tfProfileStart = readSetting("tp.tStart.val") / 10.f;
+    profile.tfProfileEnd = readSetting("tp.tEnd.val") / 10.f;
+    profile.tfProfileHold = readSetting("tp.tHold.val");
+    profile.tfProfileHoldLimit = readSetting("tp.tLim.val") / 10.f;
+    profile.tfProfileSlope = readSetting("tp.tSlope.val");
+    profile.tfProfileSlopeShape = readSetting("paCrv");
+    profile.tfProfilingPressureRestriction = readSetting("tp.tLim.val") / 10.f;
   }
 }
 
 void lcdFetchDoseSettings(eepromValues_t::profile_t &profile) {
   // DOse settings
   #ifndef USE_NEXTION_FLAGS
-  profile.stopOnWeightState              = myNex.readNumber("shotState");
+  profile.stopOnWeightState              = readSetting("shotState");
   #else
-  profile.stopOnWeightState              = CHECK_BIT_VAL(myNex.readNumber("flags"),NextionFlags::stopOnWeightState);
+  profile.stopOnWeightState              = CHECK_BIT_VAL(readSetting("flags"),NextionFlags::stopOnWeightState);
   #endif
-  profile.shotDose                       = myNex.readNumber("dS.numDose.val") / 10.f;
-  profile.shotStopOnCustomWeight         = myNex.readNumber("dS.numDoseForced.val") / 10.f;
-  profile.shotPreset                     = myNex.readNumber("shotPreset");
+  profile.shotDose                       = readSetting("dS.numDose.val") / 10.f;
+  profile.shotStopOnCustomWeight         = readSetting("dS.numDoseForced.val") / 10.f;
+  profile.shotPreset                     = readSetting("shotPreset");
 }
 
 void lcdFetchTemp(eepromValues_t::profile_t &profile) {
-  profile.setpoint       = myNex.readNumber("sT.setPoint.val");
+  profile.setpoint       = readSetting("sT.setPoint.val");
 }
 
 /**
 * Overwrites the entire profile in the index corresponding to
 * the currently selected profile on the screen.
 */
-void lcdFetchCurrentProfile(eepromValues_t & settings) {
+bool lcdFetchCurrentProfile(eepromValues_t &destination) {
+  if (readingSettings) return false;
+  readingSettings = true;
+  settingsReadFailed = false;
+  eepromValues_t settings = destination;
   // Target save to the currently selected profile on screen (can be different from runningCfg on long press)
-  settings.activeProfile = lcdGetSelectedProfile();
+  const int selected = readSelectedProfile();
+  if (selected < 0) {
+    readingSettings = false;
+    return false;
+  }
+  settings.activeProfile = selected;
   eepromValues_t::profile_t *profile = &settings.profiles[settings.activeProfile];
 
   lcdFetchProfileName(*profile, settings.activeProfile);
@@ -489,20 +498,24 @@ void lcdFetchCurrentProfile(eepromValues_t & settings) {
   lcdFetchTransitionProfile(*profile);
   lcdFetchDoseSettings(*profile);
   lcdFetchTemp(*profile);
+  readingSettings = false;
+  if (settingsReadFailed) return false;
+  destination = settings;
+  return true;
 }
 
 void lcdFetchBrewSettings(eepromValues_t &settings) {
   // More brew settings
   #ifndef USE_NEXTION_FLAGS
-  settings.homeOnShotFinish               = myNex.readNumber("bckHome");
-  settings.basketPrefill                  = myNex.readNumber("basketPrefill");
-  settings.brewDeltaState                 = myNex.readNumber("deltaState");
+  settings.homeOnShotFinish               = readSetting("bckHome");
+  settings.basketPrefill                  = readSetting("basketPrefill");
+  settings.brewDeltaState                 = readSetting("deltaState");
   #ifdef PREDICTIVE_POWER
-  settings.brewPreheat                    = myNex.readNumber("brewPreheat");
+  settings.brewPreheat                    = readSetting("brewPreheat");
   #endif
   #else
   lcdWakeUp();
-  uint32_t flags                          = myNex.readNumber("flags");
+  uint32_t flags                          = readSetting("flags");
   settings.homeOnShotFinish               = CHECK_BIT_VAL(flags,NextionFlags::homeOnShotFinish);
   settings.basketPrefill                  = CHECK_BIT_VAL(flags,NextionFlags::basketPrefill);
   settings.brewDeltaState                 = CHECK_BIT_VAL(flags,NextionFlags::brewDeltaState);
@@ -516,81 +529,67 @@ void lcdFetchBrewSettings(eepromValues_t &settings) {
 void lcdFetchBoiler(eepromValues_t& settings) {
 
   #ifdef DREAMSTEAM_GUI
-  settings.dreamSteamEnabled              = myNex.readNumber("dreamSteam");
+  settings.dreamSteamEnabled              = readSetting("dreamSteam");
   #endif
-  settings.steamSetPoint                  = myNex.readNumber("sT.steamSetPoint.val");
-  settings.offsetTemp                     = myNex.readNumber("sT.offSet.val");
-  settings.hpwr                           = myNex.readNumber("sT.hpwr.val");
+  settings.steamSetPoint                  = readSetting("sT.steamSetPoint.val");
+  settings.offsetTemp                     = readSetting("sT.offSet.val");
+  settings.hpwr                           = readSetting("sT.hpwr.val");
   #ifndef HAVE_PID 
-  settings.mainDivider = myNex.readNumber("sT.mDiv.val");
-  settings.brewDivider = myNex.readNumber("sT.bDiv.val");
+  settings.mainDivider = readSetting("sT.mDiv.val");
+  settings.brewDivider = readSetting("sT.bDiv.val");
   #else
-  float tempf = 0.0f;
-  uint16_t temp = 0U;
-  bool is_changed = false;
-  tempf = settings.bGain;
-  settings.bGain = myNex.readNumber("sT.bG.val") / 10.0f;
-  is_changed = tempf != settings.bGain ? true : false;
+  settings.bGain = readSetting("sT.bG.val") / 10.0f;
+  settings.bTimeConstant = readSetting("sT.bTC.val");
+  settings.bDelay = readSetting("sT.bD.val");
 
-  temp = settings.bTimeConstant;
-  settings.bTimeConstant = myNex.readNumber("sT.bTC.val");
-  is_changed = temp != settings.bTimeConstant ? true : false;
+  // Boiler model changes still take effect at startup. Applying them live
+  // would reset the estimator while the regulator is using it.
 
-
-  temp = settings.bDelay;
-  settings.bDelay = myNex.readNumber("sT.bD.val");
-  is_changed = temp != settings.bDelay ? true : false;
-
-  //update boiler model parameters
-  //disable change of boiler model parameters estimator is getting confused
-  //to check if turning pid off and on helps
-  //if(is_changed) heaterControl.setEstimatorParameter(settings.bGain,settings.bTimeConstant,settings.bDelay);
-
-  tempf = settings.PGain;
-  settings.PGain = myNex.readNumber("sT.gT.val") / 10.0f;
-  is_changed = tempf != settings.PGain ? true : false;
-
-  tempf = settings.IGain;
-  settings.IGain = myNex.readNumber("sT.iT.val") / 100.0f;
-  is_changed = tempf != settings.IGain ? true : false;
-
-  //update boiler model parameters
-  if (is_changed) heaterControl.SetTunings(settings.PGain, settings.IGain, 0.0f);
+  settings.PGain = readSetting("sT.gT.val") / 10.0f;
+  settings.IGain = readSetting("sT.iT.val") / 100.0f;
   #endif
   #ifdef PREDICTIVE_POWER
-  settings.HPower = myNex.readNumber("sT.HP.val");
+  settings.HPower = readSetting("sT.HP.val");
 
-  powerprofile.flowCapacity(settings.HPower);
 
-  settings.powerfactor = 34000U / settings.HPower;
 
-  settings.Preheat = myNex.readNumber("sT.prT.val") * 1000;
+  if (settings.HPower != 0) settings.powerfactor = 34000U / settings.HPower;
+
+  settings.Preheat = readSetting("sT.prT.val") * 1000;
   #endif
 }
 
 void lcdFetchSystem(eepromValues_t &settings) {
   // System settings
-  settings.lcdSleep                       = myNex.readNumber("sP.n1.val"); // nextion sleep var
+  settings.lcdSleep                       = readSetting("sP.n1.val"); // nextion sleep var
   #ifndef USE_NEXTION_FLAGS
-  settings.warmupState                    = myNex.readNumber("warmupState");
+  settings.warmupState                    = readSetting("warmupState");
   #else
-  settings.warmupState                    = CHECK_BIT_VAL(myNex.readNumber("flags"),NextionFlags::warmupState);
+  settings.warmupState                    = CHECK_BIT_VAL(readSetting("flags"),NextionFlags::warmupState);
   #ifdef EXTRA_OPTIONS
-  settings.CoolingDown                    = CHECK_BIT_VAL(myNex.readNumber("flags"),NextionFlags::CoolDown);
+  settings.CoolingDown                    = CHECK_BIT_VAL(readSetting("flags"),NextionFlags::CoolDown);
   #endif
   #endif
-  settings.scalesF1                       = myNex.readNumber("sP.lc1.val");
-  settings.scalesF2                       = myNex.readNumber("sP.lc2.val");
-  settings.pumpFlowAtZero                 = myNex.readNumber("sP.pump_zero.val") / 10000.f;
+  settings.scalesF1                       = readSetting("sP.lc1.val");
+  settings.scalesF2                       = readSetting("sP.lc2.val");
+  settings.pumpFlowAtZero                 = readSetting("sP.pump_zero.val") / 10000.f;
 }
 
 void lcdFetchLed(eepromValues_t &settings) {
   // Led Settings
-  uint32_t ledNum = myNex.readNumber("ledNum");
+  const uint32_t ledNum = myNex.readNumber("ledNum");
+  if (ledNum == UINT32_MAX) {
+    if (readingSettings) settingsReadFailed = true;
+    return;
+  }
   lcdDecodeLedSettings(ledNum, settings.ledState, settings.ledDisco, settings.ledR, settings.ledG, settings.ledB, settings.ledW);
 }
 
-void lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile) {
+bool lcdFetchPage(eepromValues_t &destination, NextionPage page, int targetProfile) {
+  if (readingSettings || targetProfile < 0 || targetProfile >= MAX_PROFILES) return false;
+  readingSettings = true;
+  settingsReadFailed = false;
+  eepromValues_t settings = destination;
   switch (page) {
     case NextionPage::BrewMore:
       lcdFetchBrewSettings(settings);
@@ -623,35 +622,59 @@ void lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile)
     default:
       break;
   }
+  readingSettings = false;
+  if (settingsReadFailed) return false;
+  if (page == NextionPage::SettingsBoiler) {
+    if (settings.hpwr == 0 || settings.steamSetPoint == 0 ||
+        settings.steamSetPoint > 165 || settings.profiles[targetProfile].setpoint == 0 ||
+        settings.profiles[targetProfile].setpoint > 165) return false;
+#ifdef PREDICTIVE_POWER
+    if (settings.HPower == 0 || settings.HPower > 3000) return false;
+    powerprofile.flowCapacity(settings.HPower);
+#endif
+#ifdef HAVE_PID
+    // Preserve the existing live tuning trigger while rejecting partial reads.
+    if (settings.IGain != destination.IGain) {
+      heaterControl.SetTunings(settings.PGain, settings.IGain, 0.0f);
+    }
+#endif
+  }
+  destination = settings;
+  return true;
 }
 
-uint8_t lcdGetSelectedProfile(void) {
-  uint8_t pId = 0;
+static int readSelectedProfile() {
+  uint32_t pId = 0;
   int attempts = 2;
   do {
     if (attempts-- <= 0) {
       lcdShowPopup((String("getProfile rekt: ") + pId).c_str());
-      return 0;
+      return -1;
     }
     pId = myNex.readNumber("pId");
   } while (pId < 1 || pId > 5);
   return pId - 1; /* 1-offset in nextion */
 }
 
+int lcdGetSelectedProfile(void) {
+  return readingSettings ? -1 : readSelectedProfile();
+}
+
 bool lcdGetPreinfusionFlowState(void) {
-  return myNex.readNumber("piFlowState");
+  return readingSettings ? readSetting("piFlowState") != 0 : myNex.readNumber("piFlowState") == 1;
 }
 
 bool lcdGetProfileFlowState(void) {
-  return myNex.readNumber("ppType");
+  return readingSettings ? readSetting("ppType") != 0 : myNex.readNumber("ppType") == 1;
 }
 
 bool lcdGetTransitionFlowState(void) {
-  return myNex.readNumber("paType");
+  return readingSettings ? readSetting("paType") != 0 : myNex.readNumber("paType") == 1;
 }
 
 int lcdGetManualFlowVol(void) {
-  return myNex.readNumber("h0.val");
+  const uint32_t flow = myNex.readNumber("h0.val");
+  return flow <= INT32_MAX ? static_cast<int>(flow) : 0;
 }
 
 int lcdGetHomeScreenScalesEnabled(void) {
@@ -659,7 +682,8 @@ int lcdGetHomeScreenScalesEnabled(void) {
 }
 
 int lcdGetSelectedOperationalMode(void) {
-  return  myNex.readNumber("modeSelect");
+  const uint32_t mode = myNex.readNumber("modeSelect");
+  return mode <= INT32_MAX ? static_cast<int>(mode) : -1;
 }
 
 int lcdGetDescaleCycle(void) {
@@ -833,6 +857,7 @@ void lcdWarmupStateStop(void) {
   //without delay flags does not update properly 
   delay(50);
   uint32_t flags = myNex.readNumber("flags");
+  if (flags == UINT32_MAX) return;
   CLEAR_BIT_VAL(flags,NextionFlags::warmupState);
   myNex.writeNum("flags",flags);
   #else
@@ -842,26 +867,19 @@ void lcdWarmupStateStop(void) {
 #ifdef PREDICTIVE_POWER
 /* Plots recorderd flow data in profile preview page*/
 void  lcdSendFlowData(eepromValues_t& settings) {
-  uint8_t flowSent;
+  uint32_t flowSent;
   //check if we are at correct page and FD variable is initialized with proper value
   flowSent = myNex.readNumber("FD.val");
   if ((flowSent == 0))
   {
     USART_LCD.flush();
     uint16_t rowdata = 0;
-    uint8_t receivedbytes = 0;
     char tmp[10];
-    //Transparent mode acknowledgment from Nextion
-    char TM[4] = { 0xFE,0xFF,0xFF,0xFF };
     //Waveform 1,chanel 2, 320bytes
     USART_LCD.write("addt 1,2,320\xFF\xFF\xFF");
     USART_LCD.flush();
-    //Check for readiness  
-    while (receivedbytes < 4)
-    {
-      if (myNex.readByte() == TM[receivedbytes])
-        receivedbytes++;
-    }
+    //Transparent mode acknowledgment from Nextion
+    if (!lcdCheckSerialInit("\xFE\xFF\xFF\xFF", 4)) return;
     for (uint8_t i = 0; (i < FLOWDATA) && (rowdata < 320); i++, rowdata += 8)
     { //sends flow data zero hold 
       //every point is approximately 250ms 
@@ -869,13 +887,7 @@ void  lcdSendFlowData(eepromValues_t& settings) {
       USART_LCD.write(tmp, 8);
     }
      //exit transparent mode 
-    TM[0] = 0xFD;
-    receivedbytes = 0;
-    while (receivedbytes < 4)
-    {
-      if (myNex.readByte() == TM[receivedbytes])
-        receivedbytes++;
-    }
+    if (!lcdCheckSerialInit("\xFD\xFF\xFF\xFF", 4)) return;
     //mark data sent 
     myNex.writeNum("FD.val", 1);
   }

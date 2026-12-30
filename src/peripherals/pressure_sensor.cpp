@@ -23,23 +23,28 @@ void adsInit(void) {
   ADS.readADC(0);      // first read to trigger
 }
 
-float getPressure(void) {  //returns sensor pressure data
+bool getPressure(float &pressure) {  //returns sensor pressure data
   // voltageZero = 0.5V --> 25.6 (8 bit) or 102.4 (10 bit) or 2666.7 (ADS 15 bit)
   // voltageMax = 4.5V --> 230.4 (8 bit) or 921.6 (10 bit) or 24000 (ADS 15 bit)
   // range 921.6 - 102.4 = 204.8 or 819.2 or 21333.3
   // pressure gauge range 0-1.2MPa - 0-12 bar
   // 1 bar = 17.1 or 68.27 or 1777.8
 
-  getAdsError();
+  // ADS1X15 returns zero for a short I2C read. The transducer has a nonzero
+  // voltage at zero bar, so zero or negative ADC counts are invalid.
+  if (digitalRead(PIN_WIRE_SDA) != HIGH || digitalRead(PIN_WIRE_SCL) != HIGH) return false;
+  const int16_t raw = ADS.getValue();
+  if (raw <= 0 || !ADS.isConnected() || ADS.getError() != 0) return false;
 
   previousPressure = currentPressure;
 #if defined SINGLE_BOARD
-  currentPressure = (ADS.getValue() - 166) / 111.11f; // 12bit
+  currentPressure = (raw - 166) / 111.11f; // 12bit
 #else
-  currentPressure = (ADS.getValue() - 2666) / 1777.8f; // 16bit
+  currentPressure = (raw - 2666) / 1777.8f; // 16bit
 #endif
 
-  return currentPressure;
+  pressure = currentPressure;
+  return true;
 }
 
 void getAdsError(void) {

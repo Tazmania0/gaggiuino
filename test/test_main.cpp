@@ -11,6 +11,7 @@
 #include "./tests/test_gaggia_v2_valve.cpp"
 #include "./tests/test_gaggiuino_pid.cpp"
 #include "./tests/test_predictive_preheat.cpp"
+#include "./tests/test_heater_safety.cpp"
 
 int main(int argc, char **argv) {
     UNITY_BEGIN();
@@ -23,6 +24,10 @@ int main(int argc, char **argv) {
     runAllGaggiuinoPIDTests();
     runAllPredictivePreheatTests();
     runAllProfileSerializerTests();
+    RUN_TEST(test_heater_pwm_endpoints);
+    RUN_TEST(test_heater_pwm_normal_transitions);
+    RUN_TEST(test_temperature_rejects_nonfinite_encodings);
+    RUN_TEST(test_v2_fill_requires_elevated_settled_pressure);
 
     const int result = UNITY_END();
     fflush(stdout);

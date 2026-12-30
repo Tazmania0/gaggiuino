@@ -19,6 +19,7 @@ void test_smith_predictor_compute_with_valid_inputs(void) {
     mockInput2 = 5.0f;
     mockSetpoint2 = 10.0f;
 
+    sp.SetMode(QuickPID::Control::timer);
     bool result = sp.Compute();
     TEST_ASSERT_TRUE(result);
 }
@@ -79,6 +80,7 @@ void test_smith_predictor_multiple_computes(void) {
     mockInput2 = 5.0f;
     mockSetpoint2 = 10.0f;
 
+    sp.SetMode(QuickPID::Control::timer);
     // Should be able to call Compute multiple times
     for (int i = 0; i < 10; i++) {
         bool result = sp.Compute();
@@ -136,6 +138,7 @@ void test_smith_predictor_large_deadtime(void) {
         QuickPID::Action::direct);
 
     TEST_ASSERT_TRUE(sp.isBufferAllocated());
+    sp.SetMode(QuickPID::Control::timer);
     TEST_ASSERT_TRUE(sp.Compute());
 }
 

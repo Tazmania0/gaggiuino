@@ -360,14 +360,14 @@ void test_gaggia_v2_predictive_weight_starts_on_true_resistance_window(void) {
     TEST_ASSERT_TRUE(pw.hasPhysicalOutputFlow());
     TEST_ASSERT_TRUE(pw.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2Normal, pw.flowstartCondition);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(6.1f, pw.flowStartWaterPumped, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.1f, pw.flowStartWaterPumped);
     TEST_ASSERT_TRUE(pw.truePuckResistance >= gaggiaV2TruePuckResistanceMin);
     TEST_ASSERT_TRUE(pw.truePuckResistance <= gaggiaV2TruePuckResistanceMax);
 
     // Filling reached 6 ml when status 1 was observed. The following 36 ml are the
     // extraction volume, so the diagnostic total is about 42 ml rather than dose + 5 + 36.
     pw.advancePredictedFlow(36.0f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(42.1f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 42.1f, pw.waterPumpedInShot);
 }
 
 void test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boiler_fill(void) {
@@ -377,7 +377,7 @@ void test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boil
     pw.update(GaggiaV2PredictiveSample{7.5f, 2.0f, 0.0f, 13.0f}, 18.0f);
 
     TEST_ASSERT_FALSE(pw.isOutputFlow());
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(9.0f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 9.0f, pw.waterPumpedInShot);
     TEST_ASSERT_EQUAL(GaggiaV2NoFlow, pw.flowstartCondition);
 
     for (uint8_t i = 0; i < gaggiaV2ResistanceStableSamples; ++i) {
@@ -387,7 +387,7 @@ void test_gaggia_v2_predictive_weight_starts_at_resistance_transition_after_boil
     TEST_ASSERT_TRUE(pw.hasPhysicalOutputFlow());
     TEST_ASSERT_TRUE(pw.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2Normal, pw.flowstartCondition);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(9.1f, pw.flowStartWaterPumped, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 9.1f, pw.flowStartWaterPumped);
 }
 
 void test_gaggia_v2_predictive_weight_rejects_tightened_resistance_window_edge(void) {
@@ -435,13 +435,13 @@ void test_gaggia_v2_advanced_transition_reports_post_mushroom_volume(void) {
 
     TEST_ASSERT_TRUE(pw.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2WaterInShot, pw.flowstartCondition);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(18.1f, pw.flowStartWaterPumped, 0.001f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(18.1f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 18.1f, pw.flowStartWaterPumped);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 18.1f, pw.waterPumpedInShot);
     TEST_ASSERT_TRUE(pw.valvePressure > 6.0f);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, pw.truePuckResistance);
 
     pw.advancePredictedFlow(36.0f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(54.1f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 54.1f, pw.waterPumpedInShot);
 }
 
 void test_gaggia_v2_volume_fallback_stays_off_below_mechanical_valve(void) {
@@ -463,8 +463,8 @@ void test_gaggia_v2_forced_starts_report_post_mushroom_volume(void) {
 
     TEST_ASSERT_TRUE(forced.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2Forced, forced.flowstartCondition);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(12.0f, forced.flowStartWaterPumped, 0.001f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(12.0f, forced.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.0f, forced.flowStartWaterPumped);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.0f, forced.waterPumpedInShot);
 
     GaggiaV2PredictiveHarness volumeEscape;
     volumeEscape.update(GaggiaV2PredictiveSample{4.7f, 1.0f, 0.0f, 8.0f}, 11.0f);
@@ -472,8 +472,8 @@ void test_gaggia_v2_forced_starts_report_post_mushroom_volume(void) {
 
     TEST_ASSERT_TRUE(volumeEscape.isOutputFlow());
     TEST_ASSERT_EQUAL(GaggiaV2Forced, volumeEscape.flowstartCondition);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(57.0f, volumeEscape.flowStartWaterPumped, 0.001f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(57.0f, volumeEscape.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 57.0f, volumeEscape.flowStartWaterPumped);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 57.0f, volumeEscape.waterPumpedInShot);
 }
 
 void test_gaggia_v2_predictive_weight_tracks_compact_extra_puck_values(void) {
@@ -483,11 +483,13 @@ void test_gaggia_v2_predictive_weight_tracks_compact_extra_puck_values(void) {
         pw.update(GaggiaV2PredictiveSample{7.5f, 2.0f, 0.0f, 9.1f}, 18.0f);
     }
 
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(6.2f, pw.valvePressure, 0.001f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(1.3f, pw.puckPressure, 0.001f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(9.1f, pw.waterPumpedInShot, 0.001f);
-    pw.update(GaggiaV2PredictiveSample{7.5f, 2.0f, 0.0f, 14.1f}, 18.0f);
-    TEST_ASSERT_EQUAL_FLOAT_ACCURACY(14.1f, pw.waterPumpedInShot, 0.001f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.2f, pw.valvePressure);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.3f, pw.puckPressure);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 9.1f, pw.waterPumpedInShot);
+    // The main flow calculation adds dispensed volume after the predictor starts.
+    TEST_ASSERT_TRUE(pw.isOutputFlow());
+    pw.advancePredictedFlow(5.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 14.1f, pw.waterPumpedInShot);
     TEST_ASSERT_TRUE((int)roundf(fabsf(pw.truePuckResistance) * 1000.0f) >= 10);
     TEST_ASSERT_TRUE((int)roundf(fabsf(pw.truePuckResistance) * 1000.0f) <= 30);
 }

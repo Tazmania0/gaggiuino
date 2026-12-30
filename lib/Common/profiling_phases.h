@@ -118,7 +118,9 @@ private:
   Profile& profile;
   size_t currentPhaseIdx = 0; // The index at which the profiler currently is.
   ShotSnapshot phaseChangedSnapshot = ShotSnapshot{0, 0, 0, 0, 0, 0}; // State when the profiler move to this currentPhaseIdx
-  CurrentPhase currentPhase = CurrentPhase(0, profile.phases[0], 0, phaseChangedSnapshot);
+  // The firmware constructs the profiler before it builds the first profile.
+  Phase emptyPhase{};
+  CurrentPhase currentPhase = CurrentPhase(0, emptyPhase, 0, phaseChangedSnapshot);
 
 public:
   PhaseProfiler(Profile& profile);

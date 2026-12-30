@@ -137,7 +137,8 @@ public:
     if (!_lastFlowError) //do not compute flow error more then once
     {
       for (uint8_t i = 0; i < FLOWDATA; volume += (*_flowData)[activeProfile][i++]);
-      lastFlowError = (100 * abs(flowError)) / volume;
+      // An empty trace has no reference volume for a relative error.
+      lastFlowError = volume == 0 ? 0 : (100 * abs(flowError)) / volume;
     }
     getIndex = 0; // reset get index, ready for next shot
     brewStartTime = 0;
@@ -164,7 +165,8 @@ public:
     if (!_lastFlowError) //do not compute flow error more then once
     {
       for (uint8_t i = 0; i < FLOWDATA; volume += flowData[i++]);
-      lastFlowError = (100 * abs(flowError)) / volume;
+      // An empty trace has no reference volume for a relative error.
+      lastFlowError = volume == 0 ? 0 : (100 * abs(flowError)) / volume;
     }
     getIndex = 0; // reset get index, ready for next shot
     brewStartTime = 0;

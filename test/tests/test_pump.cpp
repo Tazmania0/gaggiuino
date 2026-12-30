@@ -12,7 +12,7 @@ void assertPumpFlowCcPerMin(float pressure, float expectedCcPerMin) {
 void test_pump_clicks_for_flow_correct_binary_search(void) {
   pumpInit(50, defaultPumpFlowPerClickAtZeroBar);
 
-  TEST_ASSERT_EQUAL_FLOAT_ACCURACY(28, getClicksPerSecondForFlow(5, 2), 1);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 28.0f, getClicksPerSecondForFlow(5, 2));
   TEST_ASSERT_EQUAL_FLOAT_ACCURACY(50, getClicksPerSecondForFlow(10, 9), 0);
   TEST_ASSERT_EQUAL_FLOAT_ACCURACY(0, getClicksPerSecondForFlow(0, 0), 0);
 }

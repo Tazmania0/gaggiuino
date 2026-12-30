@@ -30,7 +30,9 @@ public:
 
     enum Control {
         automatic = 1,
-        manual = 0
+        manual = 0,
+        timer = 2,
+        toggle = 3
     };
 
     // Minimal mock implementation

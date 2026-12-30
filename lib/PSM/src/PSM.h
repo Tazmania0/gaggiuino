@@ -14,6 +14,7 @@ public:
 
   long getCounter(void);
   void resetCounter(void);
+  long takeCounter(void);
 
   void stopAfter(long counter);
 

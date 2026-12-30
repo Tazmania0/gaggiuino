@@ -4,6 +4,7 @@
   #include "dbg.h"
 #endif
 #include "gaggiuino.h"
+#include "functional/heater_safety.h"
 
 
 #ifdef PREDICTIVE_POWER
@@ -46,6 +47,38 @@ using namespace PIDTimer;
 SmithPredictor heaterControl(&pidInput,&pidOutput,&pidSetpoint, 0,0,0,(QuickPID::Action)0);
 #endif
 
+// A sensor or fill fault requires a restart so an active switch cannot resume a shot.
+static bool controlFault = false;
+
+#ifdef HAVE_PID
+static void setHeaterPwm(uint16_t on, uint16_t off) {
+  // TIM11 must see both durations from the same command.
+  const uint32_t previousMask = __get_PRIMASK();
+  __disable_irq();
+  onTime = on;
+  offTime = off;
+  if (on == 0) setBoilerOff();
+  __set_PRIMASK(previousMask);
+}
+#endif
+
+static void latchControlFault(const char *message) {
+  controlFault = true;
+  brewActive = false;
+  setPumpOff();
+  closeValve();
+  setSteamValveRelayOff();
+  setSteamBoilerRelayOff();
+#ifdef HAVE_PID
+  setHeaterPwm(0, runningCfg.hpwr);
+  heaterControl.SetMode(QuickPID::Control::manual);
+  pidOutput = 0.0f;
+#else
+  setBoilerOff();
+#endif
+  lcdShowPopup(message);
+}
+
 void setup(void) {
   LOG_INIT();
   LOG_INFO("Gaggiuino (fw: %s) booting", AUTO_VERSION);
@@ -67,7 +100,11 @@ void setup(void) {
   closeValve();
   LOG_INFO("Valve closed");
 
-  lcdInit();
+  if (!lcdInit()) {
+    iwdcInit();
+    latchControlFault("NEXTION INIT ERROR");
+    return;
+  }
   LOG_INFO("LCD Init");
 
 #if defined(DEBUG_ENABLED)
@@ -141,7 +178,7 @@ void setup(void) {
 
   */
 //init pid timer
-  PidTimer();
+  if (!controlFault) PidTimer();
   // Report a failed EEPROM integrity check only after its replacement values are visible.
   if (defaultData)
   {
@@ -160,10 +197,16 @@ void setup(void) {
 
 //Main loop where all the logic is continuously run
 void loop(void) {  
-  fillBoiler();
+  if (controlFault) {
+    watchdogReload();
+    return;
+  }
   if (lcdCurrentPageId != lcdLastCurrentPageId) pageValuesRefresh();
   lcdListen();
   sensorsRead();
+  if (controlFault) return;
+  fillBoiler();
+  if (controlFault) return;
   brewDetect();
 
   #ifdef EXTRA_OPTIONS
@@ -217,8 +260,10 @@ static void sensorsRead(void) {
   sensorReadSwitches();
   espCommsReadData();
   sensorsReadTemperature();
-  sensorsReadWeight();
+  if (controlFault) return;
   sensorsReadPressure();
+  if (controlFault) return;
+  sensorsReadWeight();
   calculateWeightAndFlow();
   updateStartupTimer();
   readTankWaterLevel();
@@ -245,15 +290,26 @@ static void sensorReadSwitches(void) {
 }
 
 static void sensorsReadTemperature(void) {
-  if (millis() > thermoTimer) {
+  static bool sampled = false;
+  if (!sampled || millis() - thermoTimer > GET_KTYPE_READ_EVERY) {
     #ifndef DEBUG_MODE
-    currentState.temperature = thermocoupleRead() - runningCfg.offsetTemp;
+    const float raw = thermocoupleRead();
+    if (!validTemperatureEncoding(raw)) {
+      latchControlFault("TEMP READ ERROR");
+      return;
+    }
+    currentState.temperature = raw - runningCfg.offsetTemp;
+    if (currentState.temperature <= 0.0f || currentState.temperature >= SafetyTemperature) {
+      latchControlFault(currentState.temperature >= SafetyTemperature ? "COOLDOWN" : "TEMP READ ERROR");
+      return;
+    }
     #else
     currentState.temperature = 94.0f + 2*(float)rand()/RAND_MAX-1.0f;
     #endif
     currentState.smootedTemperature=smoothTemperture.updateEstimate(currentState.temperature);
     currentState.temperature=currentState.smootedTemperature;
-    thermoTimer = millis() + GET_KTYPE_READ_EVERY;
+    thermoTimer = millis();
+    sampled = true;
   }
 }
 
@@ -285,18 +341,25 @@ static void sensorsReadWeight(void) {
 }
 
 static void sensorsReadPressure(void) {
+  static bool sampled = false;
   uint32_t elapsedTime = millis() - pressureTimer;
 
-  if (elapsedTime > GET_PRESSURE_READ_EVERY) {
+  if (!sampled || elapsedTime > GET_PRESSURE_READ_EVERY) {
     float elapsedTimeSec = elapsedTime / 1000.f;
     #ifndef DEBUG_MODE
-    currentState.pressure = getPressure();
+    if (!getPressure(currentState.pressure)) {
+      latchControlFault("PRESSURE READ ERROR");
+      getAdsError(); // Try bus recovery only after the outputs are safe.
+      return;
+    }
     #else
     currentState.pressure = 3.0f;
     #endif
     previousSmoothedPressure = currentState.smoothedPressure;
     currentState.smoothedPressure = smoothPressure.updateEstimate(currentState.pressure);
-    currentState.pressureChangeSpeed = (currentState.smoothedPressure - previousSmoothedPressure) / elapsedTimeSec;
+    currentState.pressureChangeSpeed = sampled ?
+      (currentState.smoothedPressure - previousSmoothedPressure) / elapsedTimeSec : 0.0f;
+    sampled = true;
     pressureTimer = millis();
   }
 }
@@ -384,7 +447,10 @@ static void pageValuesRefresh() {
 
   homeScreenScalesEnabled = lcdGetHomeScreenScalesEnabled();
   // MODE_SELECT should always be LAST
-  selectedOperationalMode = (OPERATION_MODES) lcdGetSelectedOperationalMode();
+  const int mode = lcdGetSelectedOperationalMode();
+  if (mode >= 0 && mode <= static_cast<int>(OPERATION_MODES::OPMODE_pressureBasedPreinfusionAndFlowProfile)) {
+    selectedOperationalMode = static_cast<OPERATION_MODES>(mode);
+  }
 
   updateProfilerPhases();
 
@@ -429,8 +495,7 @@ static void modeSelect(void) {
       // The timer ISR owns the boiler relay, so clear its duty cycle rather than only the pin.
       if(brewActive)
       {
-        onTime=0;
-        offTime=runningCfg.hpwr;
+        setHeaterPwm(0, runningCfg.hpwr);
       }
       else
       {
@@ -578,8 +643,7 @@ static void lcdRefresh(void) {
 void tryEepromWrite(const eepromValues_t &eepromValues) {
 //just fo safety turn boiler off
   #ifdef HAVE_PID
-  onTime = 0;
-  offTime = runningCfg.hpwr;
+  setHeaterPwm(0, runningCfg.hpwr);
   #else
   setBoilerOff();
   #endif
@@ -596,12 +660,15 @@ void tryEepromWrite(const eepromValues_t &eepromValues) {
   }
 }
 
-void lcdSwitchActiveToStoredProfile(const eepromValues_t & storedSettings) {
-  runningCfg.activeProfile = lcdGetSelectedProfile();
+bool lcdSwitchActiveToStoredProfile(const eepromValues_t & storedSettings) {
+  const int selected = lcdGetSelectedProfile();
+  if (selected < 0) return false;
+  runningCfg.activeProfile = selected;
   ACTIVE_PROFILE(runningCfg) = storedSettings.profiles[runningCfg.activeProfile];
 //TODO switch PowerProfile
   updateProfilerPhases();
   lcdUploadProfile(runningCfg);
+  return true;
 }
 
 // Save the desired temp values to EEPROM
@@ -609,7 +676,10 @@ void lcdSaveSettingsTrigger(void) {
   LOG_VERBOSE("Saving values to EEPROM");
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
-  lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, runningCfg.activeProfile);
+  if (!lcdFetchPage(eepromCurrentValues, lcdCurrentPageId, runningCfg.activeProfile)) {
+    lcdShowPopup("Settings read failed");
+    return;
+  }
   memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
   tryEepromWrite(eepromCurrentValues);
 }
@@ -618,7 +688,10 @@ void lcdSaveProfileTrigger(void) {
   LOG_VERBOSE("Saving profile to EEPROM");
 
   eepromValues_t eepromCurrentValues = eepromGetCurrentValues();
-  lcdFetchCurrentProfile(eepromCurrentValues);
+  if (!lcdFetchCurrentProfile(eepromCurrentValues)) {
+    lcdShowPopup("Profile read failed");
+    return;
+  }
   memcpy(eepromCurrentValues.flowData,runningCfg.flowData,MAX_PROFILES*FLOWDATA);
   tryEepromWrite(eepromCurrentValues);
 }
@@ -628,9 +701,7 @@ void lcdResetSettingsTrigger(void) {
 }
 
 void lcdLoadDefaultProfileTrigger(void) {
-  lcdSwitchActiveToStoredProfile(eepromGetDefaultValues());
-
-  lcdShowPopup("Profile loaded!");
+  if (lcdSwitchActiveToStoredProfile(eepromGetDefaultValues())) lcdShowPopup("Profile loaded!");
 }
 
 void lcdScalesTareTrigger(void) {
@@ -680,8 +751,7 @@ void lcdRefreshElementsTrigger(void) {
 }
 
 void lcdQuickProfileSwitch(void) {
-  lcdSwitchActiveToStoredProfile(eepromGetCurrentValues());
-  lcdShowPopup("Profile switched!");
+  if (lcdSwitchActiveToStoredProfile(eepromGetCurrentValues())) lcdShowPopup("Profile switched!");
 }
 #ifdef PREDICTIVE_POWER
 void lcdSaveFlowDataTrigger(void)
@@ -1107,32 +1177,6 @@ static inline void sysHealthCheck(float pressureThreshold) {
   //Reloading the watchdog timer, if this function fails to run MCU is rebooted
   watchdogReload();
 
-  /* This *while* is here to prevent situations where the system failed to get a temp reading and temp reads as 0 or -7(cause of the offset)
-  If we would use a non blocking function then the system would keep the SSR in HIGH mode which would most definitely cause boiler overheating */
-  while (currentState.temperature <= 0.0f || currentState.temperature == NAN || currentState.temperature >= SafetyTemperature) {
-    //Reloading the watchdog timer, if this function fails to run MCU is rebooted
-    watchdogReload();
-    /* In the event of the temp failing to read while the SSR is HIGH
-    we force set it to LOW while trying to get a temp reading - IMPORTANT safety feature */
-    setPumpOff();
-
-    setSteamBoilerRelayOff();
-    #ifdef HAVE_PID
-    heaterControl.SetMode((uint8_t)0); //set Pid to manual
-    pidOutput=0.0f;
-    onTime=0;
-    offTime=runningCfg.hpwr;
-    #else
-     setBoilerOff();
-    #endif
-    if (millis() > thermoTimer) {
-      LOG_ERROR("Cannot read temp from thermocouple (last read: %.1lf)!", static_cast<double>(currentState.temperature));
-      currentState.steamSwitchState ? lcdShowPopup("COOLDOWN") : lcdShowPopup("TEMP READ ERROR"); // writing a LCD message
-      currentState.temperature  = thermocoupleRead() - runningCfg.offsetTemp;  // Making sure we're getting a value
-      thermoTimer = millis() + GET_KTYPE_READ_EVERY;
-    }
-      }
-
   /*Shut down heaters if steam has been ON and unused fpr more than 10 minutes.*/
   while (currentState.isSteamForgottenON) {
     //Reloading the watchdog timer, if this function fails to run MCU is rebooted
@@ -1141,8 +1185,7 @@ static inline void sysHealthCheck(float pressureThreshold) {
     lcdShowPopup("TURN STEAM OFF NOW!");
     setPumpOff();
     #ifdef HAVE_PID
-    onTime=0;
-    offTime=runningCfg.hpwr;
+    setHeaterPwm(0, runningCfg.hpwr);
     #else
     setBoilerOff();
     #endif
@@ -1160,6 +1203,7 @@ static inline void sysHealthCheck(float pressureThreshold) {
   }
   // Should enter the block every "systemHealthTimer" seconds
   if (millis() >= systemHealthTimer) {
+    #ifndef HAVE_GAGGIA_V2
     while (currentState.smoothedPressure >= pressureThreshold && currentState.temperature < 100.f)
     {
       //Reloading the watchdog timer, if this function fails to run MCU is rebooted
@@ -1172,15 +1216,16 @@ static inline void sysHealthCheck(float pressureThreshold) {
           lcdRefresh();
           lcdListen();
           sensorsRead();
+          if (controlFault) return;
           justDoCoffee(runningCfg, currentState, brewActive);
           break;
         default:
           sensorsRead();
+          if (controlFault) return;
           lcdShowPopup("Releasing pressure!");
           setPumpOff();
           #ifdef HAVE_PID
-          onTime=0;
-          offTime=runningCfg.hpwr;
+          setHeaterPwm(0, runningCfg.hpwr);
           #else
           setBoilerOff();
           #endif
@@ -1191,6 +1236,7 @@ static inline void sysHealthCheck(float pressureThreshold) {
       }
     }
     closeValve();
+    #endif // V2 has a mechanical valve and cannot actively vent trapped pressure.
     #ifdef HAVE_GAGGIA_V2
      if(((currentState.smoothedPressure < MAINTAIN_SYS_PRESSURE)  )
           && !currentState.steamSwitchState && systemState.startupInitFinished )
@@ -1212,6 +1258,7 @@ static inline void sysHealthCheck(float pressureThreshold) {
 
     systemHealthTimer = millis() + HEALTHCHECK_EVERY;
   }
+  #ifndef HAVE_GAGGIA_V2
   // Throwing a pressure release countodown.
   if (lcdCurrentPageId == NextionPage::BrewGraph) return;
   if (lcdCurrentPageId == NextionPage::BrewManual) return;
@@ -1226,6 +1273,7 @@ static inline void sysHealthCheck(float pressureThreshold) {
       }
     }
   }
+  #endif
   #endif
 }
 
@@ -1242,22 +1290,64 @@ static void fillBoiler(void) {
     return;
   }
 
-  if (currentState.temperature > BOILER_FILL_SKIP_TEMP) {
+  static bool filling = false;
+  static unsigned long fillStartedAt;
+  static unsigned long lastFillPressureSample;
+  static float fillStartPressure;
+  const bool switchOn = currentState.brewSwitchState || currentState.steamSwitchState ||
+                        currentState.hotWaterSwitchState;
+  const bool home = lcdCurrentPageId == NextionPage::Home;
+  bool full = false;
+
+  if (filling) {
+    if (!home || switchOn) {
+      latchControlFault("FILL INTERRUPTED");
+      return;
+    }
+    const unsigned long elapsed = millis() - fillStartedAt;
+    if (elapsed >= BOILER_FILL_TIMEOUT - BOILER_FILL_START_TIME) {
+      latchControlFault("BOILER FILL TIMEOUT");
+      return;
+    }
+    if (lastFillPressureSample != pressureTimer) {
+      lastFillPressureSample = pressureTimer;
+#ifdef HAVE_GAGGIA_V2
+      constexpr float maxRise = 0.15f;
+      constexpr float maxFall = 0.01f;
+#else
+      constexpr float maxRise = 0.02f;
+      constexpr float maxFall = 0.001f;
+#endif
+      full = elapsed > 1000UL &&
+             boilerFillPressureSettled(fillStartPressure, previousSmoothedPressure,
+                                       currentState.smoothedPressure, maxRise, maxFall);
+    }
+  } else if (currentState.temperature > BOILER_FILL_SKIP_TEMP) {
+    full = true; // Preserve the warm-start shortcut.
+  } else if (home && getTimeSinceInit() >= BOILER_FILL_START_TIME) {
+    if (switchOn) {
+      lcdShowPopup("Brew Switch ON!");
+      return;
+    }
+    filling = true;
+    fillStartedAt = millis();
+    lastFillPressureSample = pressureTimer;
+    fillStartPressure = currentState.smoothedPressure;
+    lcdShowPopup("Filling boiler!");
+    openValve();
+    setPumpToRawValue(35);
+  }
+
+  if (full) {
+    setPumpOff();
+    closeValve();
     systemState.startupInitFinished = true;
-    #ifdef HAVE_PID
+#ifdef HAVE_PID
     heaterControl.SetMode(1);
     //lcdShowPopupFloat("INitial Temp=",currentState.temperature+runningCfg.offsetTemp);
     //heaterControl.SetInitalConditions(currentState.temperature+runningCfg.offsetTemp);
     heaterControl.SetInitalConditions(0.0f);
-    #endif
-    return;
-  }
-
-  if (isBoilerFillPhase(getTimeSinceInit()) && !isSwitchOn()) {
-    fillBoilerUntilThreshod(getTimeSinceInit());
-  }
-  else if (isSwitchOn()) {
-    lcdShowPopup("Brew Switch ON!");
+#endif
   }
 #else
   systemState.startupInitFinished = true;
@@ -1267,59 +1357,6 @@ static void fillBoiler(void) {
  heaterControl.SetInitalConditions(0.0f);
   #endif
 #endif
-}
-
-static bool isBoilerFillPhase(unsigned long elapsedTime) {
-  return lcdCurrentPageId == NextionPage::Home && elapsedTime >= BOILER_FILL_START_TIME;
-}
-
-static bool isBoilerFull(unsigned long elapsedTime) {
-  bool boilerFull = false;
-  if (elapsedTime > BOILER_FILL_START_TIME + 1000UL) {
-  #ifdef HAVE_GAGGIA_V2
-    boilerFull =  (previousSmoothedPressure - currentState.smoothedPressure > -0.15f) 
-                && 
-                (previousSmoothedPressure - currentState.smoothedPressure < 0.01f);
-  #else
-    boilerFull =  (previousSmoothedPressure - currentState.smoothedPressure > -0.02f)
-                &&
-                  (previousSmoothedPressure - currentState.smoothedPressure < 0.001f);
-  #endif
-  }
-  return elapsedTime >= BOILER_FILL_TIMEOUT || boilerFull;
-}
-
-// Checks if Brew switch is ON
-static bool isSwitchOn(void) {
-  return currentState.brewSwitchState && lcdCurrentPageId == NextionPage::Home;
-}
-
-static void fillBoilerUntilThreshod(unsigned long elapsedTime) {
-  if (elapsedTime >= BOILER_FILL_TIMEOUT) {
-    systemState.startupInitFinished = true;
-    #ifdef HAVE_PID
-    heaterControl.SetMode(1);
-    //heaterControl.SetInitalConditions(currentState.temperature+runningCfg.offsetTemp);
-    heaterControl.SetInitalConditions(0.0f);
-    #endif
-    return;
-  }
-
-  if (isBoilerFull(elapsedTime)) {
-    closeValve();
-    setPumpOff();
-    #ifdef HAVE_PID
-    heaterControl.SetMode(1);
-    heaterControl.SetInitalConditions(0.0f);
-//    heaterControl.SetInitalConditions(currentState.temperature+runningCfg.offsetTemp);
-    #endif
-    systemState.startupInitFinished = true;
-    return;
-  }
-
-  lcdShowPopup("Filling boiler!");
-  openValve();
-  setPumpToRawValue(35);
 }
 
 static void updateStartupTimer(void) {
@@ -1394,6 +1431,23 @@ void lcdShowPopupFloat(const char *msg,float val) {
 #ifdef HAVE_PID
 static void dutyUpdate()
 {
+          if (!systemState.startupInitFinished ||
+              (selectedOperationalMode == OPERATION_MODES::OPMODE_flush && brewActive)) {
+            setHeaterPwm(0, runningCfg.hpwr);
+            return;
+          }
+
+          // Hot water has an independent limit. Never resume stale PI demand at
+          // the cutoff or allow full-power hot water to override steam pressure protection.
+          if (currentState.hotWaterSwitchState) {
+            const bool heat = currentState.temperature < MAX_WATER_TEMP &&
+                              !(currentState.steamSwitchState && currentState.smoothedPressure > steamThreshold_);
+            setHeaterPwm(heat ? runningCfg.hpwr : 0, heat ? 0 : runningCfg.hpwr);
+#if defined(EXTRA_PUCK_DATA) && defined(PREDICTIVE_POWER)
+            currentState.heaterPower = heat ? 100.0f : 0.0f;
+#endif
+            return;
+          }
           float pidOutputCorrected = 0.f;
 
           if (heaterControl.Compute())
@@ -1449,17 +1503,12 @@ char tmp[25];
         pidOutputCorrected = 0.0f;
         pidOutput = 0.f;
             }
-            // Hot-water mode matches the non-PID path: heat at full power up to MAX_WATER_TEMP.
-            if(currentState.hotWaterSwitchState && (currentState.temperature < MAX_WATER_TEMP))
-            {
-              pidOutputCorrected = 100.0f;
-            }
             #if defined(EXTRA_PUCK_DATA) && defined(PREDICTIVE_POWER)
             // The puck overlay shows the final duty after every PID correction and safety override.
             currentState.heaterPower = pidOutputCorrected;
             #endif
-            onTime = (pidOutputCorrected * runningCfg.hpwr) / 100;
-            offTime = runningCfg.hpwr - onTime;
+            const uint16_t on = (pidOutputCorrected * runningCfg.hpwr) / 100;
+            setHeaterPwm(on, runningCfg.hpwr - on);
           }
 }
 
@@ -1484,23 +1533,15 @@ void PidTimer()
 
 void heaterBeat()
 {
-   static volatile byte heaterState = LOW;
-          static volatile unsigned long lastSwitchTime = 0;
-          volatile unsigned  long currentTime = millis();
-          noInterrupts();
-         if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
-          {
-            lastSwitchTime = currentTime;
-            heaterState = LOW;
-            setBoilerOff();
-          }
-          if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
-          {
-            lastSwitchTime = currentTime;
-            heaterState = HIGH;
-            setBoilerOn();
-          }
-          interrupts();
+  static unsigned long lastSwitchTime = 0;
+  const unsigned long now = millis();
+  const bool wasOn = systemState.heaterState;
+  const bool turnOn = heaterPwmState(wasOn, now - lastSwitchTime, onTime, offTime);
+  if (turnOn != wasOn) {
+    lastSwitchTime = now;
+    if (turnOn) setBoilerOn();
+    else setBoilerOff();
+  }
 }
 /*
 void modelAdjust()

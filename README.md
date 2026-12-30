@@ -139,6 +139,8 @@ lego-v2-stlink
 lego-v2-stlink-pid-preheat
 ```
 
+Both environments currently build the same firmware. The additional `INDEPENDENT_DIMMER` definition has no effect in the current source.
+
 Build the normal V2 target with:
 
 ```sh

@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <ArduinoFake.h>
 // Keep the ring-buffer contract test local to this native test translation unit.
 // The firmware interface stays unchanged; delayData() remains private in production.
 #define private public
@@ -11,6 +12,8 @@ float mockOutput = 0.0f;
 float mockSetpoint = 0.0f;
 
 void setUp(void) {
+    fakeit::When(Method(ArduinoFake(), millis)).AlwaysReturn(0UL);
+    fakeit::When(Method(ArduinoFake(), micros)).AlwaysReturn(0UL);
     mockInput = 0.0f;
     mockOutput = 0.0f;
     mockSetpoint = 0.0f;

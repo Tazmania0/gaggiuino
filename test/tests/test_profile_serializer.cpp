@@ -16,8 +16,13 @@ void test_profile_serializer_works_correctly(void) {
   std::vector<uint8_t> serializedProfile = serializer.serializeProfile(profile);
 
   Profile deserializedProfile;
-  serializer.deserializeProfile(serializedProfile, deserializedProfile);
+  TEST_ASSERT_TRUE(serializer.deserializeProfile(serializedProfile, deserializedProfile));
+  TEST_ASSERT_EQUAL_UINT(serializer.neededBufferSize(profile), serializedProfile.size());
 
+  TEST_ASSERT_EQUAL_PROFILE(profile, deserializedProfile);
+
+  serializedProfile.pop_back();
+  TEST_ASSERT_FALSE(serializer.deserializeProfile(serializedProfile, deserializedProfile));
   TEST_ASSERT_EQUAL_PROFILE(profile, deserializedProfile);
 }
 

@@ -6,7 +6,7 @@
 
 void adsInit(void);
 void i2cResetState(void);
-float getPressure(void);
+bool getPressure(float &pressure);
 void getAdsError(void);
 
 #endif

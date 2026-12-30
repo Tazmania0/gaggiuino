@@ -13,7 +13,7 @@ enum class OperationMode {
 
 struct SystemState {
   bool startupInitFinished = false;
-  bool heaterState;
+  volatile bool heaterState;
   #if defined(PREDICTIVE_POWER) and !defined(HAVE_PID)
   bool preheatPhase;
   #endif

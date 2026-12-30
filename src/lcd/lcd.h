@@ -40,7 +40,7 @@ enum class NextionPage: byte {
 extern volatile NextionPage lcdCurrentPageId;
 extern volatile NextionPage lcdLastCurrentPageId;
 
-void lcdInit(void);
+bool lcdInit(void);
 bool lcdCheckSerialInit(const char* expectedOutput, size_t expectedLen);
 void lcdUploadProfile(eepromValues_t &eepromCurrentValues);
 void lcdUploadCfg(eepromValues_t &eepromCurrentValues);
@@ -48,10 +48,10 @@ void uploadPageCfg(eepromValues_t &eepromCurrentValues, SystemState &sys);
 void lcdListen(void);
 void lcdWakeUp(void);
 
-void lcdFetchCurrentProfile(eepromValues_t & settings);
+bool lcdFetchCurrentProfile(eepromValues_t & settings);
 void lcdFetchLed(eepromValues_t & settings);
-void lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile);
-uint8_t lcdGetSelectedProfile(void);
+bool lcdFetchPage(eepromValues_t &settings, NextionPage page, int targetProfile);
+int lcdGetSelectedProfile(void);
 bool lcdGetPreinfusionFlowState(void);
 bool lcdGetProfileFlowState(void);
 bool lcdGetTransitionFlowState(void);

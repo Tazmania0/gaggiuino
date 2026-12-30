@@ -126,6 +126,8 @@ void PhaseProfiler::updatePhase(uint32_t timeInShot, SensorState& state) {
     currentPhaseIdx = profile.phaseCount();
     if (currentPhaseIdx > 0) {
       currentPhase.update(currentPhaseIdx - 1, profile.phases[currentPhaseIdx - 1], timeInPhase);
+    } else {
+      currentPhase.update(0, emptyPhase, 0);
     }
     return;
   }
@@ -153,5 +155,5 @@ bool PhaseProfiler::isFinished() {
 void PhaseProfiler::reset() {
   currentPhaseIdx = 0;
   phaseChangedSnapshot = ShotSnapshot{};
-  currentPhase.update(0, profile.phases[0], 0);
+  currentPhase.update(0, profile.phases.empty() ? emptyPhase : profile.phases[0], 0);
 }

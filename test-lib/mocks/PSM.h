@@ -9,6 +9,7 @@ public:
 
   long getCounter();
   void resetCounter();
+  long takeCounter();
 
   void stopAfter(long counter);
 

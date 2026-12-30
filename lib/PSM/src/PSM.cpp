@@ -68,6 +68,16 @@ void PSM::resetCounter(void) {
   PSM::_counter = 0;
 }
 
+long PSM::takeCounter(void) {
+  // A zero-cross event between separate read and reset operations loses a click.
+  const uint32_t previousMask = __get_PRIMASK();
+  __disable_irq();
+  const long count = _counter;
+  _counter = 0;
+  __set_PRIMASK(previousMask);
+  return count;
+}
+
 void PSM::stopAfter(long counter) {
   PSM::_stopAfter = counter;
 }

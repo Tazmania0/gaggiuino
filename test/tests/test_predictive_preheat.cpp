@@ -12,7 +12,7 @@ private:
 
 public:
     void initiatePreheat(uint32_t preheatDuration, bool enabled, uint8_t operationalMode) {
-        if (enabled && operationalMode != 5) { // 5 = OPMODE_manual
+        if (enabled && operationalMode != 3) { // 3 = OPMODE_manual
             brewpreheatTimer = millis() + preheatDuration;
             isPreheatPhase = true;
         } else {
@@ -70,7 +70,7 @@ void test_preheat_initiation_with_enabled_mode(void) {
 
 void test_preheat_skipped_in_manual_mode(void) {
     PredictivePreheatMock preheater;
-    preheater.initiatePreheat(15000, true, 5); // Manual mode = 5
+    preheater.initiatePreheat(15000, true, 3); // Manual mode = 3
 
     TEST_ASSERT_FALSE(preheater.isPreheatPhaseActive());
 }
@@ -99,8 +99,11 @@ void test_preheat_expires_after_duration(void) {
     // Immediate check should show active
     TEST_ASSERT_TRUE(preheater.isPreheatPhaseActive());
 
-    // After duration + buffer check (if possible)
-    TEST_ASSERT_TRUE(preheater.getRemainingPreheatTime(millis()) < 100);
+    // Advance the query time explicitly so the test does not depend on host timing.
+    const uint32_t started = millis();
+    TEST_ASSERT_EQUAL_UINT32(100, preheater.getRemainingPreheatTime(started));
+    TEST_ASSERT_EQUAL_UINT32(1, preheater.getRemainingPreheatTime(started + 99));
+    TEST_ASSERT_EQUAL_UINT32(0, preheater.getRemainingPreheatTime(started + 100));
 }
 
 void test_preheat_power_cold_boiler_scenario(void) {

@@ -1,5 +1,6 @@
 /* 09:32 15/03/2023 - change triggering comment */
 #include "just_do_coffee.h"
+#include "heater_safety.h"
 #include "../lcd/lcd.h"
 extern unsigned long steamTime;
 // inline static float TEMP_DELTA(float d) { return (d*DELTA_RANGE); }
@@ -285,17 +286,15 @@ void hotWaterMode(const SensorState &currentState) {
     break;
   }
   */
-  if (heaterState == HIGH && (currentTime - lastSwitchTime >= onTime))
-  {
-    lastSwitchTime = currentTime;
-    heaterState = LOW;
-    setBoilerOff();
-  }
-  if (heaterState == LOW && (currentTime - lastSwitchTime >= offTime))
-  {
-    lastSwitchTime = currentTime;
-    heaterState = HIGH;
-    setBoilerOn();
+  const bool turnOn = heaterPwmState(heaterState, currentTime - lastSwitchTime, onTime, offTime);
+  const bool changed = turnOn != heaterState;
+  if (changed) lastSwitchTime = currentTime;
+  heaterState = turnOn;
+  // Other non-PID modes also drive the relay. Always enforce PWM endpoints
+  // even when the predictive controller's local state already matches.
+  if (changed || onTime == 0 || offTime == 0) {
+    if (turnOn) setBoilerOn();
+    else setBoilerOff();
   }
 }
 #endif //PREDICTIVE_POWER

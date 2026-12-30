@@ -111,9 +111,7 @@ void pumpStopAfter(const uint8_t val) {
 }
 
 long getAndResetClickCounter(void) {
-  long counter = pump.getCounter();
-  pump.resetCounter();
-  return counter;
+  return pump.takeCounter();
 }
 
 int getCPS(void) {

@@ -6,6 +6,12 @@ void PSM::set(unsigned int value) {
 long PSM::getCounter() {
   return 1;
 }
+long PSM::takeCounter() {
+  const long count = getCounter();
+  resetCounter();
+  return count;
+}
+
 void PSM::resetCounter() {
 }
 void PSM::stopAfter(long counter) {

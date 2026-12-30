@@ -185,8 +185,34 @@ namespace {
 }
 
 
+// Keep the stored layout and legacy loader compatible. The existing metadata
+// only checks the header, so guard fields that affect indexing and actuation.
+static bool hasUsableControlSettings(const eepromValues_t &values) {
+  if (values.activeProfile >= MAX_PROFILES || values.hpwr == 0 ||
+      values.steamSetPoint == 0 || values.steamSetPoint > 165 ||
+      values.mainDivider == 0 || values.brewDivider == 0) return false;
+  for (const auto &profile : values.profiles) {
+    if (profile.setpoint == 0 || profile.setpoint > 165 ||
+        !memchr(profile.name, '\0', sizeof(profile.name))) return false;
+  }
+#ifdef PREDICTIVE_POWER
+  if (values.HPower == 0 || values.HPower > 3000) return false;
+#endif
+#ifdef HAVE_PID
+  if (values.bTimeConstant == 0 || values.bTimeConstant > 10000 || values.bDelay > 100 ||
+      !(values.bGain >= 0.0f && values.bGain <= 100.0f) ||
+      !(values.PGain >= 0.0f && values.PGain <= 200.0f) ||
+      !(values.IGain >= 0.0f && values.IGain <= 99.9f)) return false;
+#endif
+  return true;
+}
+
 bool eepromWrite(eepromValues_t eepromValuesNew) {
   const char* errMsg = "Data out of range";
+  if (!hasUsableControlSettings(eepromValuesNew)) {
+    LOG_ERROR(errMsg);
+    return false;
+  }
   /* Check various profile array values */
   for (int i = 0; i < MAX_PROFILES; i++) {
     if (eepromValuesNew.profiles[i].preinfusionFlowVol < 0.f
@@ -321,6 +347,7 @@ void eepromInit(void) {
     defaultData = false;
   }
 
+  readSuccess = readSuccess && hasUsableControlSettings(eepromMetadata.values);
   if (!readSuccess) {
     LOG_ERROR("SECU_CHECK FAILED! Applying defaults! eepromMetadata.version=%d", version);
     eepromMetadata.values = getEepromDefaults();
