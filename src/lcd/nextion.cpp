@@ -2,6 +2,7 @@
 #include "lcd.h"
 //#include "pindef.h"
 #include "log.h"
+#include "utils.h"
 #include <Arduino.h>
 #ifdef ZERO_CROSS_LCD_DIAGNOSTIC
 #include "../peripherals/pump.h"
@@ -511,6 +512,14 @@ static uint16_t readProfileDuration(const char *component) {
   return static_cast<uint16_t>(readSettingInRange(component, 0, UINT16_MAX));
 }
 
+static uint16_t readProfileCurve(const char *component) {
+  // The Nextion curve buttons send IDs 0–4. Reject unknown IDs before
+  // narrowing, since a value such as 65540 would otherwise select Instant.
+  return static_cast<uint16_t>(readSettingInRange(component,
+      static_cast<uint32_t>(TransitionCurve::EASE_IN_OUT),
+      static_cast<uint32_t>(TransitionCurve::INSTANT)));
+}
+
 static bool lcdFetchProfileName(eepromValues_t::profile_t &profile, uint8_t index /* 0-offset */) {
   String buttonElemId = String("home.qPf") + (index + 1) + ".txt";
   // Read into the candidate profile only after a complete text reply.
@@ -553,7 +562,7 @@ void lcdFetchSoak(eepromValues_t::profile_t &profile) {
   profile.soakAboveWeight = readSetting("sk.skWAbv.val") / 10.f;
   // PI -> PF
   profile.preinfusionRamp = readProfileDuration("sk.skRamp.val");
-  profile.preinfusionRampSlope = readSetting("skCrv");
+  profile.preinfusionRampSlope = readProfileCurve("skCrv");
 }
 
 void lcdFetchBrewProfile(eepromValues_t::profile_t &profile) {
@@ -565,13 +574,13 @@ void lcdFetchBrewProfile(eepromValues_t::profile_t &profile) {
     profile.mpProfilingStart = readProfilePressure("pf.pStart.val");
     profile.mpProfilingFinish = readProfilePressure("pf.pEnd.val");
     profile.mpProfilingSlope = readProfileDuration("pf.pSlope.val");
-    profile.mpProfilingSlopeShape = readSetting("pfCrv");
+    profile.mpProfilingSlopeShape = readProfileCurve("pfCrv");
     profile.mpProfilingFlowRestriction = readProfileFlow("pf.pLim.val");
   } else {
     profile.mfProfileStart = readProfileFlow("pf.pStart.val");
     profile.mfProfileEnd = readProfileFlow("pf.pEnd.val");
     profile.mfProfileSlope = readProfileDuration("pf.pSlope.val");
-    profile.mfProfileSlopeShape = readSetting("pfCrv");
+    profile.mfProfileSlopeShape = readProfileCurve("pfCrv");
     profile.mfProfilingPressureRestriction = readProfilePressure("pf.pLim.val");
   }
 }
@@ -586,7 +595,7 @@ void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
     profile.tpProfilingHold = readProfileDuration("tp.tHold.val");
     profile.tpProfilingHoldLimit = readProfileFlow("tp.hLim.val");
     profile.tpProfilingSlope = readProfileDuration("tp.tSlope.val");
-    profile.tpProfilingSlopeShape = readSetting("paCrv");
+    profile.tpProfilingSlopeShape = readProfileCurve("paCrv");
     profile.tpProfilingFlowRestriction = readProfileFlow("tp.tLim.val");
   } else {
     profile.tfProfileStart = readProfileFlow("tp.tStart.val");
@@ -595,7 +604,7 @@ void lcdFetchTransitionProfile(eepromValues_t::profile_t &profile) {
     // The hold phase has its own pressure limit, in tenths of a bar.
     profile.tfProfileHoldLimit = readProfilePressure("tp.hLim.val");
     profile.tfProfileSlope = readProfileDuration("tp.tSlope.val");
-    profile.tfProfileSlopeShape = readSetting("paCrv");
+    profile.tfProfileSlopeShape = readProfileCurve("paCrv");
     profile.tfProfilingPressureRestriction = readProfilePressure("tp.tLim.val");
   }
 }
