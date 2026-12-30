@@ -446,15 +446,15 @@ static void calculateWeightAndFlow(void) {
   }
 }
 
-// return the reading in mm of the tank water level.
 static void readTankWaterLevel(void) {
-  if (lcdCurrentPageId == NextionPage::Home) {
-    // static uint32_t tof_timeout = millis();
-    // if (millis() >= tof_timeout) {
-    currentState.waterLvl = tof.readLvl();
-      // tof_timeout = millis() + 500;
-    // }
-  }
+  // Sample at the range sensor's 50 ms cadence on every page. Brewing
+  // and descaling use this reading even when Home is not visible.
+  constexpr uint32_t sampleIntervalMs = 50;
+  const uint32_t now = millis();
+  static uint32_t lastSampleAt = now - sampleIntervalMs;
+  if (now - lastSampleAt < sampleIntervalMs) return;
+  lastSampleAt = now;
+  currentState.waterLvl = tof.readLvl();
 }
 
 //##############################################################################################################################
@@ -1080,13 +1080,33 @@ static void manualFlowControl(void) {
 //#############################################################################################
 
 static void brewDetect(void) {
-  // Do not allow brew detection while system reports not ready.
-  if (!sysReadinessCheck()) {
-    return;
-  }
+  if (!systemState.startupInitFinished) return;
 
   static bool paramsReset = true;
   if (currentState.brewSwitchState) {
+    if (currentState.waterLvl < MIN_WATER_LVL) {
+      // Stop an active brew before sending the warning. Require switch
+      // release before a refill can allow another brew or preheat.
+      if (brewActive) {
+        setPumpOff();
+        closeValve();
+      }
+      brewActive = false;
+      paramsReset = true;
+      #ifdef PREDICTIVE_POWER
+      #ifdef HAVE_PID
+      preheatPower = 0.0f;
+      #else
+      systemState.preheatPhase = false;
+      #endif
+      #endif
+      // Descale reports its own refill instructions after shutting down.
+      if (selectedOperationalMode != OPERATION_MODES::OPMODE_descale) {
+        lcdShowPopup("Fill the water tank!");
+      }
+      return;
+    }
+
     if(!paramsReset) {
       lcdWakeUp();
       #ifdef PREDICTIVE_POWER
@@ -1192,22 +1212,6 @@ static void brewParamsReset(void) {
   predictiveWeight.reset();
   #endif
   phaseProfiler.reset();
-}
-
-static bool sysReadinessCheck(void) {
-  // Startup procedures not finished
-  if (!systemState.startupInitFinished) {
-    return false;
-  }
-  // If there's not enough water in the tank
-  if ((lcdCurrentPageId != NextionPage::BrewGraph || lcdCurrentPageId != NextionPage::BrewManual)
-  && currentState.waterLvl < MIN_WATER_LVL)
-  {
-    lcdShowPopup("Fill the water tank!");
-    return false;
-  }
-
-  return true;
 }
 
 static inline void sysHealthCheck(float pressureThreshold) {
