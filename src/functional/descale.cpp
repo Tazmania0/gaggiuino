@@ -13,6 +13,12 @@ uint32_t descalingTimer = 0;
 int descalingCycle = 0;
 
 void deScale(const eepromValues_t &runningCfg, const SensorState &currentState) {
+  const bool cleaningWasActive = descalingState != DescalingState::IDLE;
+  const bool brewRequested = currentState.brewSwitchState && brewState();
+  // Enter the stop branch before evaluating any phase timer. A release
+  // on a phase boundary must not start another pump command or pulse.
+  if (cleaningWasActive && !brewRequested) descalingState = DescalingState::FINISHED;
+
   if (currentState.waterLvl <= 4u) {
     setPumpOff();
     closeValve();
@@ -20,9 +26,9 @@ void deScale(const eepromValues_t &runningCfg, const SensorState &currentState) 
     lcdShowPopup("Fill tank with fresh water to clean the system!");
     return;
   }  
-switch (descalingState) {
+  switch (descalingState) {
     case DescalingState::IDLE: // Waiting for fuckfest to begin
-      if (currentState.brewSwitchState) {
+      if (brewRequested) {
         openValve();
         setSteamValveRelayOn();
         descalingState = DescalingState::PHASE1;
@@ -31,7 +37,6 @@ switch (descalingState) {
       }
       break;
     case DescalingState::PHASE1: // Slowly penetrating that scale
-      descalingState = currentState.brewSwitchState ? descalingState : DescalingState::FINISHED;
       setPumpToRawValue(10);
       if (millis() - descalingTimer > DESCALE_PHASE1_EVERY) {
         lcdSetDescaleCycle(descalingCycle++);
@@ -44,7 +49,6 @@ switch (descalingState) {
       }
       break;
     case DescalingState::PHASE2: // Softening the f outta that scale
-	    descalingState = currentState.brewSwitchState ? descalingState : DescalingState::FINISHED;     
       setPumpOff();
       if (millis() - descalingTimer > DESCALE_PHASE2_EVERY) {
         descalingTimer = millis();
@@ -53,7 +57,6 @@ switch (descalingState) {
       }
       break;
     case DescalingState::PHASE3: // Fucking up that scale big time
-	      descalingState = currentState.brewSwitchState ? descalingState : DescalingState::FINISHED;
       setPumpToRawValue(30);
       if (millis() - descalingTimer > DESCALE_PHASE3_EVERY) {
         solenoidBeat();
@@ -70,7 +73,7 @@ switch (descalingState) {
       setPumpOff();
       closeValve();
       setSteamValveRelayOff();
-      descalingState = currentState.brewSwitchState ? DescalingState::FINISHED : DescalingState::IDLE;
+      descalingState = brewRequested ? DescalingState::FINISHED : DescalingState::IDLE;
       if (millis() - descalingTimer > 1000) {
         lcdBrewTimerStop();
         lcdShowPopup("FINISHED");
@@ -81,7 +84,9 @@ switch (descalingState) {
   // Keep the 9°C cleaning target local to the cycle. The brew profile
   // remains intact whether cleaning finishes or the user leaves this mode.
   constexpr uint16_t descaleTargetCelsius = 9;
-  if (descalingState == DescalingState::IDLE) {
+  // Keep the cold target for the stop iteration so ordinary cooldown
+  // logic cannot request auxiliary pumping immediately after the stop.
+  if (descalingState == DescalingState::IDLE && !cleaningWasActive) {
     justDoCoffee(runningCfg, currentState, false);
   } else {
     controlBoilerAtTarget(runningCfg, currentState, false, descaleTargetCelsius);
